@@ -11,7 +11,7 @@ maj: 2026-11-27
 # BR-EDIT-024 — Une modification faite hors de Hearth ou par un autre compte est détectée, jamais écrasée
 
 ## Règle
-Une écriture de la description porte la révision que l'appelant a lue (`expected_rev`) : si la révision courante est autre, l'écriture est refusée (`SpecStoreError::Conflict`, code `SPEC_CONFLICT`, 409) et rien n'est écrit. Un conteneur modifié à la main est affiché « Modifié hors de Hearth » (BR-EDIT-036). Le texte « Ce service a changé depuis que tu as ouvert le formulaire. » et son affichage sont ceux de la modification (HRT-87, HRT-88).
+Une écriture de la description porte la révision que l'appelant a lue (`expected_rev`) : si la révision courante est autre, l'écriture est refusée (`SpecStoreError::Conflict`, code `SPEC_CONFLICT`, 409) et rien n'est écrit. Un conteneur modifié à la main est affiché « Modifié hors de Hearth » (BR-EDIT-036). Le texte « Ce service a changé depuis que vous avez ouvert le formulaire. » et son affichage sont ceux de la modification (HRT-87, HRT-88).
 
 **Amendement du 2026-11-27 (lot 0.2.3).** Le conflit ne parle que d'un changement de configuration concurrent (révision périmée). Un écart avec le conteneur relève de BR-EDIT-042 et BR-EDIT-043 : `SERVICE_DRIFT` pour un réglage de jeu, `SPEC_CONFLICT` avec `details.outside` pour `PUT /spec`.
 

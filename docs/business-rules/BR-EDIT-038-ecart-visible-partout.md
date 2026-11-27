@@ -15,7 +15,7 @@ Le repère d'écart (liste des services) et le bandeau (fiche, au-dessus des ong
 
 ## Application (code)
 - `crates/hearth-agent/src/domain/services/drift.rs::{describe, DriftReport}`
-- `crates/hearth-agent/src/application/service_drift.rs::{entry_of, DriftIndex, DriftWatcher, absent_observation}`
+- `crates/hearth-agent/src/application/service_drift.rs::{entry_of, DriftIndex, DriftWatcher, absent_observation}` (une ligne « Conteneur absent » déjà montrée reste pendant une opération ; recalcul sur retrait, changement de moteur, description ou fin d'opération)
 - `crates/hearth-agent/src/application/services.rs::ServicesRegistry::{sync_absent, lifecycle_target}`
 - `apps/desktop/src/services/drift.ts::hasDrift`
 

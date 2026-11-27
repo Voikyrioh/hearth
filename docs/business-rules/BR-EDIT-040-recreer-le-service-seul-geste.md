@@ -14,6 +14,7 @@ maj: 2026-11-27
 Le geste recrée le conteneur depuis la description enregistrée, sans nouvelle révision : la valeur observée est remplacée par la valeur enregistrée. C'est une modification vide (`PUT /services/{key}/spec`) dont `base_rev` et `seen_drift` viennent du dialogue, jamais relus à la confirmation. Il est proposé dans le bandeau de la fiche, le menu de la ligne et le message de refus des réglages. Hearth ne le déclenche jamais seul. Un service en marche est arrêté puis relancé (le monde est enregistré avant l'arrêt quand la fiche le permet) ; un service arrêté ou sans conteneur reste arrêté.
 
 ## Application (code)
+- `apps/desktop/src/serviceOps/recreations.ts` : le poste qui lance une recréation la nomme « Recréation de {nom} » partout (opérations en cours, carte de la fiche, issue) ; l'agent la range parmi les modifications. « Voir » dans les opérations en cours rouvre sa progression (`useServiceRecreate::resume`).
 - `crates/hearth-agent/src/application/service_update.rs::ServiceUpdates::update_wanted`
 - `crates/hearth-link/src/manager/service_spec.rs::{LinkManager::recreate_service, recreate_change}`
 - `apps/desktop/src-tauri/src/service_ops/recreate.rs::{read, recreate, interpret}`

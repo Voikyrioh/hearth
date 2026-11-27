@@ -14,12 +14,13 @@ maj: 2026-11-27
 Liste fermée, dans cet ordre : mémoire, processeur, ports, image ou version, dossiers, redémarrage, identification Hearth. Pour la mémoire et le processeur seulement, le bandeau et le dialogue donnent la valeur observée et la valeur enregistrée (« 16 Go sur le serveur, 12 Go dans Hearth » ; « sans limite sur le serveur » quand le conteneur n'a pas de limite). Aucun autre champ ne montre de valeur : ni variable, ni commande, ni secret. La liste de la ligne dit deux champs puis « et {n} autre(s) ».
 
 ## Application (code)
-- `crates/hearth-agent/src/domain/services/drift.rs::{describe, Drift::wire_fields, DriftField}`
+- `crates/hearth-agent/src/domain/services/drift.rs::{describe, Drift::ordered_fields, DriftField}` (ordre d'affichage, domaine pur) ; `crates/hearth-agent/src/application/service_drift.rs::{drift_view, field_view, detail_of}` (conversion vers le fil, hors du domaine)
 - `crates/hearth-proto/src/api/service_spec.rs::{DriftFieldView, LimitPair, DriftDetail}`
 - `apps/desktop/src/services/drift.ts::{listSummary, differsList, formatMemory, formatCpu}`
 
 ## Vérification
-- `crates/hearth-agent/src/domain/services/drift.rs::tests::describe_gives_both_values_of_a_memory_difference_and_the_wire_order`
+- `crates/hearth-agent/src/domain/services/drift.rs::tests::describe_gives_both_values_of_a_memory_difference_and_the_display_order`
+- `crates/hearth-agent/src/application/service_drift.rs::tests::the_wire_detail_keeps_the_display_order_and_both_values`
 - `apps/desktop/src/services/drift.test.ts`
 
 ## Cas limites

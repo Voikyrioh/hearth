@@ -6,4 +6,4 @@ L'onglet « Réglages » d'un service de jeu (HRT-109, BR-FICHE-037, 040 à 049,
 
 - Props : `serverId`, `service` (`ServiceInfo`), `connected`, `engineReady`, `consoleServed` (facultatif, HRT-269)
 - Événements et slots : `recreate` (HRT-309, BR-EDIT-044 : « Recréer le service » depuis le message de refus `SERVICE_DRIFT` d'un réglage qui recrée le service ; la page ouvre `RecreateServiceDialog`), `openConsole`, `restart` (la page ouvre la fenêtre de confirmation habituelle d'un redémarrage, BR-JEU-035)
-- Notes : État : `composables/useGameSettings.ts`. Règles pures : `settings/`. Tests : `components/organisms/gameSettingsTab.test.ts`, `e2e/hrt109-reglages.spec.ts`.
+- Notes : le refus d'écart est un bloc `data-settings-drift` (titre « Vos réglages n'ont pas été enregistrés », texte, bouton « Recréer le service » plein) : « Enregistrer » le montre tout de suite, sans confirmation, quand l'écart est connu et que tout passe par le conteneur ; il reçoit le défilement et le focus (`data-settings-drift-box`). État : `composables/useGameSettings.ts`. Règles pures : `settings/`. Tests : `components/organisms/gameSettingsTab.test.ts`, `e2e/hrt109-reglages.spec.ts`.

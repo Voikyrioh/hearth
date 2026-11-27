@@ -6,4 +6,4 @@ Le repère d'écart d'une ligne de la liste des services (HRT-307, BR-EDIT-038, 
 
 - Props : `drift` (`modified_outside` ou `container_missing`, jamais `none`), `detail` (`DriftDetail | null`), `serviceName`
 - Événements : aucun
-- Notes : monté par `ServiceTable` (ligne, seulement si l'écart n'est pas `none`). Règles : `services/drift.ts` (`driftLabel`, `listSummary`). Tests : `services/drift.test.ts`, `e2e/ecart-d-un-service.spec.ts`.
+- Notes : le repère est une pastille teintée (revue Nora 0.2.3). Monté par `ServiceTable` (ligne, seulement si l'écart n'est pas `none`). Règles : `services/drift.ts` (`driftLabel`, `listSummary`). Tests : `services/drift.test.ts`, `e2e/ecart-d-un-service.spec.ts`.
