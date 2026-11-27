@@ -170,3 +170,4 @@ Pointeur code : `// FIX:{ULID}` au-dessus de la ligne corrigée.
 | [FIX-01M7Q1M71TKSBWVV0C0GTXWWXZ](./FIX-01M7Q1M71TKSBWVV0C0GTXWWXZ.md) | Un serveur Minecraft limité en mémoire était tué par le noyau : la JVM ne voyait pas la limite du conteneur (HRT-295) | 2026-11-18 |
 | [FIX-01M855R2F0XJ3KDBH325R1NR2R](./FIX-01M855R2F0XJ3KDBH325R1NR2R.md) | La lecture des chemins de l'hôte refusait au-delà de huit lectures simultanées : « racine des sauvegardes indisponible » à tort | 2026-11-23 |
 | [FIX-01M8CJ9T4Q6W2XKZ7N3VHBY5PD](./FIX-01M8CJ9T4Q6W2XKZ7N3VHBY5PD.md) | Un cycle d'Arc entre les sauvegardes et le service des mods gardait la base SQLite ouverte après l'arrêt de l'agent | 2026-11-24 |
+| [FIX-01M8E4EGD6ZTEA0QB40M5JF8WT](./FIX-01M8E4EGD6ZTEA0QB40M5JF8WT.md) | Une image épinglée `dépôt:version@sha256:…` s'affichait « dépôt@sha256:…:version » dans la liste des services | 2026-11-27 |

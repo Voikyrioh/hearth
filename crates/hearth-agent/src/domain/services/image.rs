@@ -42,9 +42,11 @@ pub fn image_name(created_from: &str, image_id: &str) -> ImageName {
         }
         None => (name_part, None),
     };
-    let reference = match digest {
-        Some(digest) => format!("{name}@{digest}"),
-        None => name.to_owned(),
+    // FIX:01M8E4EGD6ZTEA0QB40M5JF8WT : `dépôt:version@sha256:…` donne dépôt + version ; le condensat n'est gardé dans
+    // le nom que sans version (sinon la liste affichait `dépôt@sha256:…:version`).
+    let reference = match (digest, &tag) {
+        (Some(digest), None) => format!("{name}@{digest}"),
+        _ => name.to_owned(),
     };
     ImageName {
         reference: Some(reference),
@@ -91,6 +93,18 @@ mod tests {
         let image = image_name("app@sha256:abc", ID);
         assert_eq!(image.reference.as_deref(), Some("app@sha256:abc"));
         assert_eq!(image.tag, None);
+    }
+
+    // FIX:01M8E4EGD6ZTEA0QB40M5JF8WT : `dépôt:version@sha256:…` (stockage containerd) ne fait ni « dépôt@sha256:…:version » à l'affichage.
+    #[test]
+    fn a_tag_and_a_digest_give_the_repository_and_the_tag_without_the_digest() {
+        let image = image_name(
+            "itzg/minecraft-server:java17@sha256:94b3e70f40c9ddc8ded7de2a7e7d6725254f08abaa63950d8402e4b107ccc4e2",
+            "sha256:94b3e70f40c9ddc8ded7de2a7e7d6725254f08abaa63950d8402e4b107ccc4e2",
+        );
+        assert_eq!(image.reference.as_deref(), Some("itzg/minecraft-server"));
+        assert_eq!(image.tag.as_deref(), Some("java17"));
+        assert_eq!(image.short_id, "94b3e70f40c9");
     }
 
     #[test]
