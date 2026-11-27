@@ -19,8 +19,9 @@ use hearth_agent::domain::accounts::Role;
 use hearth_agent::domain::services::{RunState, ServiceKey};
 use hearth_proto::api::deploy::DeployAccepted;
 use hearth_proto::api::service_ops::{OperationCause, OperationStatus, OperationView};
-use hearth_proto::api::service_spec::DriftView;
+use hearth_proto::api::service_spec::{DriftFieldView, DriftView};
 use hearth_proto::api::service_update::{OperationTail, ServiceSpecView, UpdateAccepted};
+use hearth_proto::api::services::{ServiceItem, ServicesState};
 use serde_json::{Value, json};
 use support::device::Actor;
 use support::engine::{fast_timings, parts_supervised};
@@ -185,6 +186,36 @@ impl Bench {
         let accepted: UpdateAccepted = serde_json::from_value(reply.body).expect("accepté");
         assert!(accepted.applied);
         accepted.operation_id.expect("opération")
+    }
+
+    /// La ligne de la liste (`GET /services`) de ce service, d'un compte sans aucun droit particulier.
+    async fn row(&self, key: &str) -> Option<ServiceItem> {
+        let reply = self
+            .agent
+            .request("GET", "/services")
+            .token(&self.lucas.token)
+            .send()
+            .await;
+        assert_eq!(reply.status, 200, "{}", reply.text);
+        let state: ServicesState = serde_json::from_value(reply.body).expect("ServicesState");
+        state.services.into_iter().find(|item| item.key == key)
+    }
+
+    /// Attend que la projection de l'écart (tâche de fond) ait atteint la ligne de la liste.
+    async fn row_with_drift(&self, key: &str, wanted: Option<DriftView>) -> ServiceItem {
+        let started = Instant::now();
+        loop {
+            if let Some(item) = self.row(key).await
+                && item.drift == wanted
+            {
+                return item;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "l'écart n'arrive pas dans la liste"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
     }
 
     async fn spec(&self, key: &str) -> ServiceSpecView {
@@ -1107,4 +1138,91 @@ async fn the_tail_of_an_operation_is_refused_to_an_account_that_does_not_see_it(
         .send()
         .await;
     assert_eq!(reply.status, 404, "{}", reply.text);
+}
+
+// HRT-304 : l'écart et ses valeurs sont dans la liste ET dans la fiche, sans appel de plus au moteur.
+#[tokio::test]
+async fn the_drift_and_its_values_reach_the_list_and_the_spec_without_asking_the_engine_again() {
+    let b = bench().await;
+    let service = b.deploy("web", 18_120).await;
+    let conform = b.row_with_drift(&service.key, None).await;
+    assert!(conform.drift_detail.is_none());
+    // Quelqu'un passe la mémoire de 256 Mio à 512 Mio et le processeur à 2 : l'ordre du fil est mémoire, processeur.
+    b.engine.update(&service.container, |container| {
+        container.memory_limit_bytes = Some(512 * 1024 * 1024);
+        container.cpu_millis = Some(2000);
+    });
+    b.resync().await;
+    let item = b
+        .row_with_drift(&service.key, Some(DriftView::ModifiedOutside))
+        .await;
+    let detail = item.drift_detail.expect("détail");
+    assert_eq!(detail.fields, [DriftFieldView::Memory, DriftFieldView::Cpu]);
+    let memory = detail.memory.expect("mémoire");
+    assert_eq!(
+        (memory.observed, memory.described),
+        (Some(512 * 1024 * 1024), Some(268_435_456))
+    );
+    let cpu = detail.cpu.expect("processeur");
+    assert_eq!((cpu.observed, cpu.described), (Some(2000), Some(1000)));
+    let spec = b.spec(&service.key).await;
+    assert_eq!(spec.drift, DriftView::ModifiedOutside);
+    assert_eq!(spec.drift_detail, Some(detail));
+    // Lire la liste ne demande rien de plus au moteur.
+    let calls = b.engine.calls();
+    for _ in 0..3 {
+        b.row(&service.key).await;
+    }
+    assert_eq!(b.engine.calls(), calls);
+}
+
+#[tokio::test]
+async fn a_conform_service_shows_no_drift_in_the_list_nor_in_the_spec() {
+    let b = bench().await;
+    let service = b.deploy("web", 18_121).await;
+    let item = b.row_with_drift(&service.key, None).await;
+    assert!(item.drift_detail.is_none());
+    assert!(b.spec(&service.key).await.drift_detail.is_none());
+}
+
+// HRT-312 : un service dont le conteneur a disparu reste dans la liste, « Conteneur absent », sans conteneur.
+#[tokio::test]
+async fn a_service_without_container_stays_listed_as_container_missing_until_it_is_recreated() {
+    let b = bench().await;
+    let service = b.deploy("web", 18_122).await;
+    b.engine.remove(&service.container);
+    b.resync().await;
+    let item = b
+        .row_with_drift(&service.key, Some(DriftView::ContainerMissing))
+        .await;
+    assert_eq!(item.name, "web");
+    assert_eq!(
+        item.state,
+        hearth_proto::api::services::ServiceState::Stopped
+    );
+    assert!(!item.never_started && item.drift_detail.is_none());
+    assert_eq!(item.image.tag.as_deref(), Some("latest"));
+    assert_eq!(item.ports.len(), 1);
+    // Ce n'est pas un conteneur : rien ne se pilote, rien ne se lit.
+    assert!(b.published(&service.key).is_none());
+    // « Recréer le service » : la ligne redevient celle du vrai conteneur.
+    let operation_id = b
+        .accepted(
+            &service.key,
+            json!({ "base_rev": 1, "seen_drift": "container_missing" }),
+        )
+        .await;
+    let operation = b.finished(&operation_id).await;
+    assert_eq!(
+        operation.status,
+        OperationStatus::Succeeded,
+        "{operation:?}"
+    );
+    b.resync().await;
+    let item = b.row_with_drift(&service.key, None).await;
+    assert_ne!(
+        item.state,
+        hearth_proto::api::services::ServiceState::Unknown
+    );
+    assert!(b.published(&service.key).is_some());
 }

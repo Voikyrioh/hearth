@@ -236,6 +236,8 @@ mod tests {
             last_action: None,
             adopted: None,
             details_reserved: false,
+            drift: None,
+            drift_detail: None,
         }
     }
 

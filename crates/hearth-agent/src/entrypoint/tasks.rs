@@ -140,6 +140,14 @@ pub fn spawn_busy_projection(
     }))
 }
 
+/// Tient l'écart des services avec leur description à jour (HRT-304) : recalcul sur changement du registre ou
+/// d'une description, jamais d'appel au moteur.
+pub fn spawn_drift_watcher(
+    watcher: crate::application::service_drift::DriftWatcher,
+) -> BackgroundTask {
+    BackgroundTask(Arc::new(watcher).spawn())
+}
+
 /// Écrit les entrées de synthèse du journal quand leur fenêtre est finie.
 pub fn spawn_audit_flush(recorder: Arc<AuditRecorder>, period: Duration) -> BackgroundTask {
     every("audit-flush", period, move || {

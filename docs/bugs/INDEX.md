@@ -4,6 +4,7 @@ Fiches d'anomalies découvertes et corrigées : marquage `// FIX:{ULID}` dans le
 
 | Fiche | Titre | Date |
 |---|---|---|
+| [FIX-01M8EXWMF4M2PVBT4FDC3Y2GM2](./FIX-01M8EXWMF4M2PVBT4FDC3Y2GM2.md) | Un réglage refusé parce que le service diffère de sa description affichait « Les réglages ont changé depuis que vous les avez lus » (HRT-305) | 2026-11-27 |
 | [FIX-01M89RX0B4GWJR1J07V37C8SD2](./FIX-01M89RX0B4GWJR1J07V37C8SD2.md) | Le badge « Figé » des réglages s'affichait avec le cadenas au-dessus du texte, en pastille ronde | 2026-11-25 |
 | [FIX-01M7GQRDE4VBF9CMCJJMM6MK93](./FIX-01M7GQRDE4VBF9CMCJJMM6MK93.md) | Le verrou « Une action est en cours sur ce service » restait affiché après un arrêt réussi (HRT-219) | 2026-11-16 |
 | [FIX-01M7GQRC6QSEZH39F7M4DD04B4](./FIX-01M7GQRC6QSEZH39F7M4DD04B4.md) | Les barres de progression étaient en fuseau effilé au lieu d'une barre arrondie (HRT-220) | 2026-11-16 |

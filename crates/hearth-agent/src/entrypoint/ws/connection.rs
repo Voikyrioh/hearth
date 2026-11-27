@@ -487,7 +487,7 @@ async fn serve(
                                 &change,
                                 state.services.host(),
                                 reader_of(&session),
-                                ops,
+                                &services_wire::Projections { ops, drift: &state.drift },
                             ))
                         });
                         if !send(socket, &settings, &message).await {
@@ -505,7 +505,7 @@ async fn serve(
                         ServicesMessage::ServicesSnapshot(services_wire::snapshot(
                             &snapshot,
                             reader_of(&session),
-                            ops,
+                            &services_wire::Projections { ops, drift: &state.drift },
                         ))
                     });
                     if !send(socket, &settings, &message).await {
@@ -579,7 +579,7 @@ async fn serve(
                                 ServicesMessage::ServicesSnapshot(services_wire::snapshot(
                                     &snapshot,
                                     reader_of(&session),
-                                    ops,
+                                    &services_wire::Projections { ops, drift: &state.drift },
                                 ))
                             });
                             if !send(socket, &settings, &message).await {
@@ -841,7 +841,10 @@ async fn handle_text(
                     ServicesMessage::ServicesSnapshot(services_wire::snapshot(
                         &snapshot,
                         reader_of(session),
-                        ops,
+                        &services_wire::Projections {
+                            ops,
+                            drift: &state.drift,
+                        },
                     ))
                 });
                 if !send(socket, &settings, &message).await {

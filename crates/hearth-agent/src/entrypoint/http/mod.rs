@@ -98,6 +98,8 @@ pub struct AppState {
     pub service_adoption: Arc<ServiceAdoption>,
     /// Lire, annuler et décider les opérations de service, et les suivre en direct (HRT-144, ADR-0045).
     pub service_ops: Arc<ServiceOpAccess>,
+    /// L'écart de chaque service avec sa description, projeté dans la liste (HRT-304).
+    pub drift: Arc<crate::application::service_drift::DriftIndex>,
     /// Démarrer, arrêter, redémarrer un service (HRT-64, ADR-0037, ADR-0045).
     pub service_lifecycle: Arc<ServiceLifecycle>,
     /// Déployer une image et les bornes de la machine (HRT-68, ADR-0039).

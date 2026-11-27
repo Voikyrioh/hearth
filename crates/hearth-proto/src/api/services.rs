@@ -17,6 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::service_spec::{DriftDetail, DriftView};
 use crate::lenient::Items;
 
 /// Capacité annoncée par `GET /hello` (`capabilities`) quand l'agent sert le sujet `services`.
@@ -417,6 +418,13 @@ pub struct ServiceItem {
     /// BR-ADOPT-015). Absent vaut `false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub details_reserved: bool,
+    /// L'écart avec la description (HRT-304, BR-EDIT-038). Absent : aucun écart connu (service adopté,
+    /// moteur non prêt, service sans description, agent plus ancien).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drift: Option<DriftView>,
+    /// Quels champs diffèrent, et les valeurs de mémoire et de processeur (BR-EDIT-039).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drift_detail: Option<DriftDetail>,
 }
 
 /// Une variable d'environnement révélée.
@@ -613,6 +621,8 @@ mod tests {
             last_action: None,
             adopted: None,
             details_reserved: false,
+            drift: None,
+            drift_detail: None,
         }
     }
 

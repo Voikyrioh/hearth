@@ -313,6 +313,19 @@ impl ServiceSpecRepo for SqliteSpecRepo {
         }
     }
 
+    async fn current_keys(&self) -> Result<Vec<ServiceKey>, StoreError> {
+        let rows: Vec<String> =
+            sqlx::query_scalar("SELECT service_key FROM service_specs WHERE current = 1")
+                .fetch_all(&self.pool)
+                .await
+                .map_err(storage(RESOURCE))?;
+        // Une clé illisible est omise : un service sans clé valable ne se publie pas.
+        Ok(rows
+            .iter()
+            .filter_map(|raw| ServiceKey::parse(raw))
+            .collect())
+    }
+
     async fn revisions(&self, key: &ServiceKey) -> Result<Vec<u32>, StoreError> {
         let key = key.as_str();
         let revs = sqlx::query_scalar!(

@@ -23,6 +23,7 @@
 use std::sync::Arc;
 
 use thiserror::Error;
+use tokio::sync::broadcast;
 
 use super::ports::{
     Clock, NewRevision, SealError, SealedField, ServiceSpecRepo, SpecStoreError, StoreError,
@@ -91,6 +92,9 @@ pub struct ServiceSpecs {
     repo: Arc<dyn ServiceSpecRepo>,
     vault: Arc<SecretVault>,
     clock: Arc<dyn Clock>,
+    /// La clé d'un service dont la description vient d'être écrite, abandonnée, purgée ou oubliée : de quoi
+    /// recalculer l'écart d'un service sans le demander au moteur (HRT-304).
+    changed: broadcast::Sender<ServiceKey>,
 }
 
 impl ServiceSpecs {
@@ -99,7 +103,41 @@ impl ServiceSpecs {
         vault: Arc<SecretVault>,
         clock: Arc<dyn Clock>,
     ) -> Self {
-        Self { repo, vault, clock }
+        let (changed, _) = broadcast::channel(256);
+        Self {
+            repo,
+            vault,
+            clock,
+            changed,
+        }
+    }
+
+    /// Abonne à « la description de ce service a changé » (HRT-304). Un abonné en retard perd des clés
+    /// (`Lagged`) : il recalcule alors tout.
+    pub fn subscribe(&self) -> broadcast::Receiver<ServiceKey> {
+        self.changed.subscribe()
+    }
+
+    /// Sans abonné, `send` rend une erreur : personne n'écoute, ce n'est pas un échec.
+    fn notify(&self, key: &ServiceKey) {
+        let _ = self.changed.send(key.clone());
+    }
+
+    /// Les clés de tous les services qui ont une description courante (HRT-312).
+    pub async fn keys(&self) -> Result<Vec<ServiceKey>, SpecServiceError> {
+        Ok(self.repo.current_keys().await?)
+    }
+
+    /// La révision courante et sa partie NON secrète (aucun secret ouvert), ou `None` (HRT-304).
+    pub async fn current(
+        &self,
+        key: &ServiceKey,
+    ) -> Result<Option<(u32, SpecBody)>, SpecServiceError> {
+        Ok(self
+            .repo
+            .current(key)
+            .await?
+            .map(|stored| (stored.rev, stored.body)))
     }
 
     /// Le coffre de la clé de scellement (HRT-108 : les secrets de réglage changés sont scellés avec lui).
@@ -183,6 +221,7 @@ impl ServiceSpecs {
             })
             .await?;
         debug_assert_eq!(written, rev);
+        self.notify(key);
         Ok(written)
     }
 
@@ -270,18 +309,24 @@ impl ServiceSpecs {
                 SecretsAccess::Tampered => return Err(SpecServiceError::Tampered),
             }
         }
-        Ok(self.repo.discard_before(key, rev).await?)
+        let erased = self.repo.discard_before(key, rev).await?;
+        self.notify(key);
+        Ok(erased)
     }
 
     /// Abandonne la révision courante `rev` (la candidate d'une modification qui échoue) et remet la précédente
     /// comme courante (HRT-87, BR-EDIT-020). `false` : rien n'a été touché.
     pub async fn abandon(&self, key: &ServiceKey, rev: u32) -> Result<bool, SpecServiceError> {
-        Ok(self.repo.abandon_current(key, rev).await?)
+        let abandoned = self.repo.abandon_current(key, rev).await?;
+        self.notify(key);
+        Ok(abandoned)
     }
 
     /// Efface toute la description d'un service supprimé : ses scellés partent avec (BR-DEL-004).
     pub async fn forget(&self, key: &ServiceKey) -> Result<u64, SpecServiceError> {
-        Ok(self.repo.forget(key).await?)
+        let erased = self.repo.forget(key).await?;
+        self.notify(key);
+        Ok(erased)
     }
 
     async fn open_secrets(&self, stored: &StoredRevision) -> SecretsAccess {

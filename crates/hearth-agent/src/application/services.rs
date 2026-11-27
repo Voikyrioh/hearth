@@ -141,6 +141,10 @@ pub struct ServiceView {
     pub supervision: Option<Supervision>,
     /// Présent pour un service adopté (HRT-79) ; absent pour un service créé par Hearth.
     pub adoption: Option<Adoption>,
+    /// Une ligne « Conteneur absent » (HRT-312, BR-EDIT-036) : la description existe, le conteneur non.
+    /// L'observation n'est qu'un décor tiré de la description (identifiant vide) : **aucun lecteur ne doit la
+    /// prendre pour un conteneur** (`lifecycle_target`, `reveal_env`, `log_target` rendent « pas de conteneur »).
+    pub absent: bool,
 }
 
 /// Un conteneur non géré proposé à l'adoption (HRT-80, `BR-ADOPT-006`). C'est TOUT ce que la lecture des
@@ -324,6 +328,9 @@ struct Inner {
     /// Les déploiements en cours (HRT-68) : leur ligne « Déploiement en cours » tient la place du service tant
     /// que son conteneur n'existe pas.
     deploying: HashMap<ServiceKey, Deploying>,
+    /// Les services créés par Hearth dont le conteneur n'existe pas (HRT-312) : un décor d'observation tiré de
+    /// leur description, posé par `sync_absent`. Publiés seulement quand la liste du moteur est fraîche.
+    absent: HashMap<ServiceKey, Observation>,
     /// Ce que le superviseur dit de chaque unité connue.
     units: HashMap<UnitName, UnitLookup>,
     /// Lectures « introuvable, sans conteneur » consécutives par unité (`BR-ADOPT-017`) : l'adoption ne
@@ -636,6 +643,7 @@ impl ServicesRegistry {
                 owners: HashMap::new(),
                 hearth_ids: HashMap::new(),
                 deploying: HashMap::new(),
+                absent: HashMap::new(),
                 units: HashMap::new(),
                 gone_reads: HashMap::new(),
                 remembered: HashMap::new(),
@@ -1289,6 +1297,7 @@ impl ServicesRegistry {
                     restarts_10m,
                     supervision,
                     adoption: None,
+                    absent: false,
                 },
             );
         }
@@ -1338,6 +1347,7 @@ impl ServicesRegistry {
                         container_present: false,
                     }),
                     adoption: None,
+                    absent: false,
                 },
             );
         }
@@ -1369,8 +1379,36 @@ impl ServicesRegistry {
                     restarts_10m: 0,
                     supervision: None,
                     adoption: None,
+                    absent: false,
                 },
             );
+        }
+        // Un service créé par Hearth dont le conteneur n'existe pas reste dans la liste, « Conteneur absent »
+        // (HRT-312, ADR-0044 point 7) : seulement si la liste du moteur est fraîche (sinon tous les services
+        // paraîtraient absents au retour du moteur), et jamais à la place d'un vrai conteneur ou d'un déploiement.
+        if Self::list_fresh(inner) {
+            for (key, observation) in &inner.absent {
+                if target.contains_key(key) {
+                    continue;
+                }
+                target.insert(
+                    key.clone(),
+                    ServiceView {
+                        key: key.clone(),
+                        observation: observation.clone(),
+                        derived: Derived {
+                            state: ServiceStateKind::Stopped,
+                            since: None,
+                            never_started: false,
+                            exit_code: None,
+                        },
+                        restarts_10m: 0,
+                        supervision: None,
+                        adoption: None,
+                        absent: true,
+                    },
+                );
+            }
         }
         // Un arrêt voulu dont le service n'existe plus n'a plus de raison d'être (la liste est celle du moteur).
         let gone: Vec<ServiceKey> = inner
@@ -2129,6 +2167,17 @@ impl ServicesRegistry {
         self.commit(&mut inner);
     }
 
+    /// Remplace l'ensemble des services sans conteneur (HRT-312) et republie ce qui change : une ligne
+    /// « Conteneur absent » apparaît, change ou disparaît. Sans effet (aucun lot) si l'ensemble est le même.
+    pub fn sync_absent(&self, absent: HashMap<ServiceKey, Observation>) {
+        let mut inner = self.lock();
+        if inner.absent == absent {
+            return;
+        }
+        inner.absent = absent;
+        self.commit(&mut inner);
+    }
+
     /// Un déploiement commence : « Déploiement en cours » apparaît dans la liste, pour tous les comptes, avec
     /// son nom, son image et sa version, jamais ses variables ni sa commande (HRT-68, BR-DEPLOY-024).
     pub fn begin_deploying(&self, key: &ServiceKey, name: &str, repository: &str, tag: &str) {
@@ -2296,6 +2345,9 @@ impl ServicesRegistry {
         let (container_id, name) = {
             let inner = self.lock();
             let view = inner.published.get(key).ok_or(RevealError::NotFound)?;
+            if view.absent {
+                return Err(RevealError::NotFound);
+            }
             if view
                 .supervision
                 .as_ref()
@@ -2347,6 +2399,9 @@ impl ServicesRegistry {
         } else {
             LogOrigin::Hearth
         };
+        if view.absent {
+            return LogTarget::NoContainer { origin };
+        }
         if view
             .supervision
             .as_ref()
@@ -2376,6 +2431,11 @@ impl ServicesRegistry {
         }
         let inner = self.lock();
         let view = inner.published.get(key)?;
+        // Une ligne « Conteneur absent » n'a pas de conteneur à piloter (HRT-312) : sans cela `drift_of` ne
+        // verrait plus `container_missing` et un ordre partirait vers un identifiant vide.
+        if view.absent {
+            return None;
+        }
         let unit_status = view
             .supervision
             .as_ref()

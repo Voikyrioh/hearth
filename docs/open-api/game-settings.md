@@ -53,7 +53,8 @@ Corps (`SaveSettingsRequest`) :
 
 | Code | Cas |
 |---|---|
-| `409 SETTINGS_CONFLICT` | `base_rev` n'est plus la révision courante (`details.by`, `details.at`) ; ou l'effet signé n'est pas l'effet déduit (`details.reason = "effect"`) |
+| `409 SERVICE_DRIFT` | Un réglage qui recrée le service est refusé parce que le conteneur diffère de la description ou n'existe plus ; rien n'est écrit. `details.drift` (`modified_outside` ou `container_missing`), `details.fields[]` (`memory`, `cpu`, `ports`, `image`, `mounts`, `restart`, `identity`), `details.memory` et `details.cpu` (`observed`, `described`, `null` : pas de limite). Jamais une variable, une commande ni un nom de compte (HRT-305, BR-EDIT-042). Un réglage qui ne recrée pas n'est jamais refusé ainsi. |
+| `409 SETTINGS_CONFLICT` | `base_rev` n'est plus la révision courante (`details.by`, `details.at`), jamais un écart avec la description (voir `SERVICE_DRIFT`) ; ou l'effet signé n'est pas l'effet déduit (`details.reason = "effect"`) |
 | `409 SETTINGS_FILE_CHANGED` | le fichier a bougé depuis la lecture (`file_stamp`) ou juste avant l'écriture, un autre enregistrement a gagné la course, ou des réglages en écart attendent un choix (`details.ids`) ; rien n'est remis par-dessus le fichier d'un autre |
 | `422 SETTINGS_FILE_UNREADABLE` | le format ne sait pas découper le fichier (`details.reason`, `details.line`) ; jamais réécrit |
 | `422 SETTING_REFUSED` | un changement est refusé (`details.id` seulement si c'est un réglage de la fiche, `details.reason` : `bounds`, `choice`, `charset`, `length`, `frozen`, `imposed`, `retired`, `unknown_id`, `variant`, `version`, `check`, `secret`, `carried_by_world`, `details.char` au plus un caractère) ; jamais la valeur |

@@ -62,12 +62,16 @@ pub async fn list(State(state): State<AppState>, Caller(session): Caller) -> Jso
         may_manage_services: session.account.may_manage_services(),
     };
     let snapshot = state.services.snapshot();
-    Json(
-        state
-            .service_ops
-            .ops()
-            .with_index(|ops| services_wire::snapshot(&snapshot, reader, ops)),
-    )
+    Json(state.service_ops.ops().with_index(|ops| {
+        services_wire::snapshot(
+            &snapshot,
+            reader,
+            &services_wire::Projections {
+                ops,
+                drift: &state.drift,
+            },
+        )
+    }))
 }
 
 /// `POST /api/v1/engine/recheck` : relance la détection du moteur tout de suite et rend son état.

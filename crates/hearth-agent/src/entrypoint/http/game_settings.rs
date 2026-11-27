@@ -29,6 +29,7 @@ use super::{ApiError, AppState};
 use crate::application::game_settings::SettingsError;
 use crate::application::sessions::Reauthenticated;
 use crate::domain::services::ServiceKey;
+use crate::domain::services::drift::Drift;
 
 /// Une clé mal formée est un service inconnu, comme pour toute route de service.
 fn key_of(raw: &str) -> Result<ServiceKey, ApiError> {
@@ -81,6 +82,24 @@ fn settings_error(error: SettingsError) -> ApiError {
             },
             serde_json::json!({ "ids": ids, "partial": partial }),
         )),
+        SettingsError::ServiceDrift(report) => {
+            let missing = matches!(report.drift, Drift::ContainerMissing);
+            let detail = report.detail();
+            ApiError(ErrorBody::with_details(
+                ErrorCode::ServiceDrift,
+                if missing {
+                    "Le conteneur de ce service n'existe plus. Recréez-le, puis recommencez."
+                } else {
+                    "Ce service a été modifié hors de Hearth. Recréez-le, puis recommencez."
+                },
+                serde_json::json!({
+                    "drift": report.drift.view(),
+                    "fields": detail.as_ref().map(|detail| detail.fields.clone()),
+                    "memory": detail.as_ref().and_then(|detail| detail.memory),
+                    "cpu": detail.as_ref().and_then(|detail| detail.cpu),
+                }),
+            ))
+        }
         SettingsError::EffectMismatch => ApiError(ErrorBody::with_details(
             ErrorCode::SettingsConflict,
             "L'effet annoncé n'est pas celui de ces changements. Relisez les réglages, puis recommencez.",

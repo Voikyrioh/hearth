@@ -68,7 +68,7 @@ use crate::domain::ops::{
     Cause, Choice, Holder, OpKind, OpStatus, Refusal as LockRefusal, UndoInfo, stop_was_forced,
     wait_budget_with,
 };
-use crate::domain::services::drift::{Drift, compare};
+use crate::domain::services::drift::{Drift, DriftReport, describe};
 use crate::domain::services::plan::{PlanContext, image_reference, plan_from_spec};
 use crate::domain::services::spec::{SecretsAccess, SpecBody, SpecMountKind, SpecSecrets};
 use crate::domain::services::update::{
@@ -161,6 +161,10 @@ pub enum UpdateError {
     /// (`BR-EDIT-024`) : la révision courante. Jamais le nom d'un compte dans ce cas.
     #[error("la configuration a changé")]
     Conflict { current_rev: u32, outside: bool },
+    /// Un réglage de jeu qui doit recréer le service est refusé parce que le conteneur diffère de sa description
+    /// ou n'existe plus (HRT-305, BR-EDIT-042) : l'écart avec ses valeurs, jamais un nom de compte.
+    #[error("le service diffère de sa description")]
+    Drift(DriftReport),
     /// La demande est refusée par le validateur du déploiement ou par ce qu'un service de fiche accepte
     /// (`BR-EDIT-028`, `BR-EDIT-037`).
     #[error("demande refusée")]
@@ -354,6 +358,20 @@ enum Wanted {
     Game(GameChange),
 }
 
+/// Une modification refusée parce que le conteneur diffère de la description : les NOMS des écarts (liste fermée,
+/// jamais une valeur) vont au journal de l'agent, pour qu'un « 409 » ne reste pas muet.
+fn log_outside(key: &ServiceKey, drift: &Drift) {
+    match drift {
+        Drift::ModifiedOutside(fields) => {
+            tracing::warn!(service = %key.as_str(), ?fields, "modification refusée : le conteneur diffère de la description");
+        }
+        Drift::ContainerMissing => {
+            tracing::warn!(service = %key.as_str(), "modification refusée : le conteneur n'existe plus");
+        }
+        Drift::None => {}
+    }
+}
+
 impl ServiceUpdates {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -444,15 +462,21 @@ impl ServiceUpdates {
         })
     }
 
-    fn drift_of(&self, key: &ServiceKey, subject: &Subject) -> Drift {
+    /// L'écart et les valeurs de mémoire et de processeur (HRT-304) : le même calcul que la liste.
+    fn drift_report_of(&self, key: &ServiceKey, subject: &Subject) -> DriftReport {
+        let none = DriftReport {
+            drift: Drift::None,
+            memory: None,
+            cpu: None,
+        };
         if subject.target.is_none() {
-            return Drift::ContainerMissing;
+            return describe(subject.rev, &subject.body, None);
         }
         match &subject.observation {
-            None => Drift::None,
+            None => none,
             Some(observation) => {
                 let consigned = subject.consigned.contains(&observation.id);
-                compare(
+                describe(
                     subject.rev,
                     &subject.body,
                     Some(&observed_container(
@@ -470,7 +494,9 @@ impl ServiceUpdates {
     /// `BR-EDIT-006`).
     pub async fn view(&self, key: &ServiceKey) -> Result<ServiceSpecView, UpdateFailed> {
         let subject = self.subject(key).await?;
-        let drift = self.drift_of(key, &subject).view();
+        let report = self.drift_report_of(key, &subject);
+        let drift = report.drift.view();
+        let drift_detail = report.detail();
         let mut env: Vec<EnvNameView> = subject
             .secrets
             .env
@@ -526,6 +552,7 @@ impl ServiceUpdates {
                     .collect(),
             }),
             drift,
+            drift_detail,
         })
     }
 
@@ -589,11 +616,12 @@ impl ServiceUpdates {
         {
             return Err(named(UpdateError::NotUpdatable(target.state)));
         }
-        if matches!(self.drift_of(key, &subject), Drift::ModifiedOutside(_)) {
-            return Err(named(UpdateError::Conflict {
-                current_rev: subject.rev,
-                outside: true,
-            }));
+        // FIX:01M8EXWMF4M2PVBT4FDC3Y2GM2 Un écart (« Modifié hors de Hearth » ET « Conteneur absent ») refuse un réglage qui
+        // recrée le service sous son vrai nom, plus en faux « les réglages ont changé » (BR-EDIT-042).
+        let report = self.drift_report_of(key, &subject);
+        if !matches!(report.drift, Drift::None) {
+            log_outside(key, &report.drift);
+            return Err(named(UpdateError::Drift(report)));
         }
         Ok(())
     }
@@ -657,11 +685,19 @@ impl ServiceUpdates {
                 outside: false,
             }));
         }
-        let drift = self.drift_of(key, &subject);
+        let report = self.drift_report_of(key, &subject);
+        let drift = report.drift.clone();
+        // FIX:01M8EXWMF4M2PVBT4FDC3Y2GM2 Un réglage de jeu ne porte pas de `seen_drift` : l'écart (quel qu'il soit, conteneur absent
+        // compris) est refusé sous son propre nom, après la vraie révision périmée (BR-EDIT-042, BR-EDIT-043).
+        if matches!(wanted, Wanted::Game(_)) && !matches!(drift, Drift::None) {
+            log_outside(key, &drift);
+            return Err(named(UpdateError::Drift(report)));
+        }
         // Le service a été changé hors de Hearth depuis l'ouverture du formulaire : refusé, sans nommer d'auteur.
         if matches!(drift, Drift::ModifiedOutside(_))
             && seen_drift != Some(DriftView::ModifiedOutside)
         {
+            log_outside(key, &drift);
             return Err(named(UpdateError::Conflict {
                 current_rev: subject.rev,
                 outside: true,

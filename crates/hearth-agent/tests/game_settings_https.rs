@@ -899,6 +899,149 @@ async fn a_mixed_save_is_refused_whole_before_any_write_when_the_service_cannot_
     b.agent.shutdown().await;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Un écart avec la description : un refus à son vrai nom (HRT-305, BR-EDIT-042, BR-EDIT-043)
+// ---------------------------------------------------------------------------------------------
+
+impl Bench {
+    /// Le conteneur du service passe à une autre mémoire que celle de la description (« Modifié hors de Hearth »).
+    async fn change_memory_outside(&self) {
+        for id in self.engine.container_ids() {
+            self.engine.update(&id, |container| {
+                container.memory_limit_bytes = Some(4 * GIB);
+            });
+        }
+        self.agent.services().resync().await.expect("liste");
+    }
+
+    async fn spec_rev(&self, key: &ServiceKey) -> u64 {
+        let reply = self
+            .agent
+            .request("GET", &Self::path(key, "spec"))
+            .token(&self.ada.token)
+            .send()
+            .await;
+        assert_eq!(reply.status, 200, "{}", reply.text);
+        reply.body["rev"].as_u64().unwrap_or(0)
+    }
+}
+
+#[tokio::test]
+async fn a_setting_that_recreates_a_service_changed_outside_hearth_is_refused_as_a_drift_and_writes_nothing()
+ {
+    let b = bench().await;
+    let key = b.install().await;
+    b.change_memory_outside().await;
+    let view = b.view(&key).await;
+    let file = b.file(&key);
+    let reply = b
+        .save(
+            &key,
+            Bench::body(
+                view.rev,
+                &view.file_stamp.clone().unwrap(),
+                "recreate",
+                vec![Bench::change("announcement_box_off", "1")],
+            ),
+        )
+        .await;
+    assert_eq!(
+        (reply.status, code(&reply).as_str()),
+        (409, "SERVICE_DRIFT"),
+        "{}",
+        reply.text
+    );
+    let details = &reply.body["error"]["details"];
+    assert_eq!(details["drift"], "modified_outside");
+    assert_eq!(details["fields"][0], "memory");
+    assert_eq!(details["memory"]["observed"], 4 * GIB);
+    assert_eq!(details["memory"]["described"], 2 * GIB);
+    assert!(!reply.text.contains("changé depuis que vous les avez lus"));
+    // Rien n'est écrit : fichier, réglages, description.
+    assert_eq!(b.file(&key), file);
+    assert_eq!(b.view(&key).await.rev, view.rev);
+    assert_eq!(b.spec_rev(&key).await, 1);
+    b.agent.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_really_stale_revision_is_still_a_settings_conflict_even_when_the_service_drifted() {
+    let b = bench().await;
+    let key = b.install().await;
+    b.change_memory_outside().await;
+    let view = b.view(&key).await;
+    let reply = b
+        .save(
+            &key,
+            Bench::body(
+                view.rev + 7,
+                &view.file_stamp.clone().unwrap(),
+                "recreate",
+                vec![Bench::change("announcement_box_off", "1")],
+            ),
+        )
+        .await;
+    assert_eq!(
+        (reply.status, code(&reply).as_str()),
+        (409, "SETTINGS_CONFLICT"),
+        "{}",
+        reply.text
+    );
+    b.agent.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_setting_that_does_not_recreate_is_never_refused_by_a_drift() {
+    let b = bench().await;
+    let key = b.install().await;
+    b.change_memory_outside().await;
+    let view = b.view(&key).await;
+    let reply = b
+        .save(
+            &key,
+            Bench::body(
+                view.rev,
+                &view.file_stamp.clone().unwrap(),
+                "restart",
+                vec![Bench::change("motd", "Salut tout le monde")],
+            ),
+        )
+        .await;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    b.agent.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_setting_that_recreates_a_service_without_container_is_refused_as_container_missing() {
+    let b = bench().await;
+    let key = b.install().await;
+    for id in b.engine.container_ids() {
+        b.engine.remove(&id);
+    }
+    b.agent.services().resync().await.expect("liste");
+    let view = b.view(&key).await;
+    let reply = b
+        .save(
+            &key,
+            Bench::body(
+                view.rev,
+                &view.file_stamp.clone().unwrap(),
+                "recreate",
+                vec![Bench::change("announcement_box_off", "1")],
+            ),
+        )
+        .await;
+    assert_eq!(
+        (reply.status, code(&reply).as_str()),
+        (409, "SERVICE_DRIFT"),
+        "{}",
+        reply.text
+    );
+    assert_eq!(reply.body["error"]["details"]["drift"], "container_missing");
+    assert_eq!(b.spec_rev(&key).await, 1);
+    b.agent.shutdown().await;
+}
+
 #[tokio::test]
 async fn an_import_cannot_set_a_setting_that_recreates_the_service() {
     let b = bench().await;
