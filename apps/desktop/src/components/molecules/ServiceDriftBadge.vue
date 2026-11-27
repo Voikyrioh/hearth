@@ -40,16 +40,24 @@ const accessible = computed(() =>
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: var(--space-half);
+  gap: var(--space-1);
+  margin-top: var(--space-1);
 }
 
+/* Une pastille (maquette Liste) : fond teinté, pictogramme et mots ; jamais la couleur seule. */
 .drift__pill {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  align-self: flex-start;
+  gap: var(--space-1);
+  max-width: 100%;
   min-width: 0;
+  padding: var(--space-half) var(--space-2);
+  font-size: var(--fs-small);
+  border-radius: var(--radius-pill);
+  background: var(--warn-tint);
   color: var(--warn);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-semibold);
 }
 
 .drift__icon {

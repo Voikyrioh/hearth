@@ -9,6 +9,7 @@ import type {
   ServiceOperation,
 } from "@/link";
 import { hasSaveStep, worldSaved } from "@/services/game";
+import { recreationOf } from "./recreations";
 
 /**
  * Les textes des opérations de service (HRT-84) : des fonctions pures, sans E/S. Aucun texte ne vient de l'agent :
@@ -128,6 +129,10 @@ export function operationTitle(
   if (operation.kind === "delete" && operation.step === "erase") {
     return t(detailed ? "serviceOps.eraseWithRight" : "serviceOps.eraseNoRight", { name });
   }
+  // « Recréer le service » est une modification pour l'agent ; pour la personne, c'est une recréation (BR-EDIT-040).
+  if (operation.kind === "update" && recreationOf(operation.id) !== null) {
+    return t("drift.progress.title", { name });
+  }
   return t(LABEL_KEYS[operation.kind], { name });
 }
 
@@ -226,6 +231,32 @@ function lifecycleOutcome(
 }
 
 /**
+ * L'issue d'une recréation lancée d'ici (BR-EDIT-040, BR-EDIT-020 à BR-EDIT-022), dite par son statut : les textes de la
+ * spec. `null` : pas une recréation, ou un statut que l'issue générale dit déjà (annulée).
+ */
+function recreateOutcome(
+  operation: ServiceOperation,
+  name: string,
+): { message: string; tone: OutcomeTone } | null {
+  const recreation = operation.kind === "update" ? recreationOf(operation.id) : null;
+  if (!recreation) return null;
+  const say = (key: MessageKey, tone: OutcomeTone) => ({ message: t(key, { name }), tone });
+  switch (operation.status) {
+    case "succeeded":
+      return say(
+        recreation.running ? "drift.progress.successRunning" : "drift.progress.successStopped",
+        "success",
+      );
+    case "failed":
+      return say("drift.progress.failed", "error");
+    case "interrupted":
+      return say("drift.progress.interrupted", "warn");
+    default:
+      return null;
+  }
+}
+
+/**
  * L'issue d'une suppression de service (HRT-86, BR-DEL-013 à 016), dite par sa CAUSE : jamais un texte de l'agent.
  * `null` : pas une suppression, ou un statut que l'issue générale dit déjà (interrompue : le résultat n'est pas connu).
  */
@@ -314,6 +345,8 @@ function outcomeWithoutNote(
 ): { message: string; tone: OutcomeTone } | null {
   const key = OUTCOME_KEYS[operation.status];
   if (!key) return null;
+  const recreated = recreateOutcome(operation, name);
+  if (recreated) return recreated;
   // Un déploiement (HRT-69) se dit par sa cause : le service est en marche, ou pourquoi rien n'a été créé.
   const specific =
     deployOutcome(operation, name) ??

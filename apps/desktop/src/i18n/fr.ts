@@ -2350,6 +2350,8 @@ export const fr = {
     restart: "Redémarrer",
     groupLabel: "Actions sur le service",
     // Aucun geste dans cet état (BR-LIFE-003).
+    noContainer:
+      "Démarrer, Redémarrer et Arrêter ne sont pas proposés : il n'y a pas de conteneur à piloter.",
     notDrivable: "Hearth ne pilote pas ce service dans son état actuel.",
     // FIX:01M5A5VG2H1ESNN212NNMT2PP0 (BR-LIFE-024) : un service créé hors de Hearth et non adopté n'est pas pilotable, ni proposé, ni accepté.
     notAdopted:
@@ -2449,6 +2451,7 @@ export const fr = {
       modifiedText:
         "Le conteneur qui tourne ne correspond plus à la configuration que Hearth connaît. Recréer le service remet le conteneur comme Hearth l'a décrit.",
       differs: "Ce qui diffère",
+      reserved: "Réservé aux comptes qui gèrent les services.",
       missingTitle: "Le conteneur de ce service n'existe plus",
       missingText:
         "Hearth connaît toujours le service et garde ses dossiers de données. Rien n'est recréé sans votre demande.",
@@ -2456,6 +2459,7 @@ export const fr = {
     dialog: {
       title: "Recréer {name} ?",
       loading: "Lecture de l'état du service…",
+      password: "Mot de passe Hearth",
       introRunning:
         "Hearth arrête le service, le recrée tel qu'il est enregistré dans Hearth, puis le relance.",
       introStopped:
@@ -2508,6 +2512,13 @@ export const fr = {
       identity: "Identification Hearth : Hearth remet ses marques sur le conteneur.",
     },
     settings: {
+      title: "Vos réglages n'ont pas été enregistrés",
+      modifiedBody:
+        "Ce service a été modifié hors de Hearth ({list}). Recréez d'abord le service pour qu'il corresponde à sa configuration, puis enregistrez de nouveau. Votre saisie est conservée.",
+      modifiedBareBody:
+        "Ce service a été modifié hors de Hearth. Recréez d'abord le service pour qu'il corresponde à sa configuration, puis enregistrez de nouveau. Votre saisie est conservée.",
+      missingBody:
+        "Le conteneur de ce service n'existe plus. Recréez d'abord le service, puis enregistrez de nouveau. Votre saisie est conservée.",
       modified:
         "Vos réglages n'ont pas été enregistrés : ce service a été modifié hors de Hearth ({list}). Recréez d'abord le service pour qu'il corresponde à sa configuration, puis enregistrez de nouveau. Votre saisie est conservée.",
       modifiedBare:

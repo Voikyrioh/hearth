@@ -189,7 +189,7 @@
   --row-service: 52px;
   --row-service-alert: 80px;
   /* Ce qu'ajoute le repère d'écart sous l'état d'une ligne de la liste des services (HRT-307). */
-  --row-service-drift: 24px;
+  --row-service-drift: 40px;
   --engine-edge: 4px;
   --engine-card-min: 56px;
   --skeleton-height: 12px;

@@ -385,15 +385,6 @@ const commandNote = computed(() => {
         <p v-if="adopted" class="detail__adopted" data-detail-adopted>{{ adopted }}</p>
       </template>
 
-      <!-- L'écart avec la description (HRT-308) : au-dessus des onglets, donc visible depuis chacun -->
-      <ServiceDriftBanner
-        v-if="service && !gone"
-        :service="service"
-        :recreate="recreate"
-        :gate="gate"
-        @recreate="emit('recreate', service)"
-      />
-
       <!-- Les onglets restent avec le nom : toujours visibles, au défilement comme à l'ouverture d'un écran de l'onglet -->
       <HTabs
         v-if="service"
@@ -404,6 +395,16 @@ const commandNote = computed(() => {
         @update:model-value="changeTab($event)"
       />
     </div>
+
+    <!-- L'écart avec la description (HRT-308) : sous le nom et les onglets, il défile avec le contenu (il ne mange pas
+         l'écran) et reste visible depuis chaque onglet ; pleine largeur -->
+    <ServiceDriftBanner
+      v-if="service && !gone"
+      :service="service"
+      :recreate="recreate"
+      :gate="gate"
+      @recreate="emit('recreate', service)"
+    />
 
     <header v-if="service" class="detail__head">
       <!-- Une action tient le service : les boutons de pilotage sont désactivés, quel que soit l'état réel (BR-SVC-031) -->

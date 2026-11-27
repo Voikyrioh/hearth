@@ -72,6 +72,7 @@ function refusal(refused: { kind: string; by?: string | null }): string | undefi
     :kind="RECREATE_ACT_KIND"
     :title="t('drift.dialog.title', { name })"
     :submit-label="t('drift.recreate')"
+    :password-label="t('drift.dialog.password')"
     :can-submit="ready !== null"
     :perform="perform"
     :refusal-text="refusal"
@@ -101,13 +102,7 @@ function refusal(refused: { kind: string; by?: string | null }): string | undefi
 
     <template v-else-if="ready">
       <p data-recreate-intro>
-        {{
-          running && ready.drift === "modified_outside"
-            ? t("drift.dialog.introRunning")
-            : running
-              ? t("drift.dialog.introRunning")
-              : t("drift.dialog.introStopped")
-        }}
+        {{ running ? t("drift.dialog.introRunning") : t("drift.dialog.introStopped") }}
       </p>
       <section v-if="rows.length > 0" class="rc__block" data-recreate-changes>
         <h3 class="rc__title">{{ t("drift.dialog.changes") }}</h3>

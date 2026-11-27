@@ -26,7 +26,7 @@ import {
 } from "@/settings/edits";
 import type { Filter, Scope } from "@/settings/filter";
 import {
-  driftRefusalText,
+  driftRefusalBody,
   isSaveRefusal,
   problemText,
   saveRefusalText,
@@ -137,14 +137,43 @@ export function useGameSettings(
 
   /**
    * Le dernier enregistrement refusé parce que le service diffère de sa description (HRT-309, BR-EDIT-042) : la saisie
-   * est GARDÉE (rien n'est relu ni effacé), le message reste dans la page tant que l'écart existe, puis disparaît de
-   * lui-même quand la liste dit qu'il n'y en a plus (« Recréer le service » a réussi, BR-EDIT-044) ; enregistrer de
-   * nouveau est à refaire par la personne.
+   * est GARDÉE (rien n'est relu ni effacé) et le message est montré dès le refus, même si la liste n'a pas encore
+   * montré l'écart. Il disparaît de lui-même quand la liste passe d'un écart à « aucun écart » (« Recréer le service »
+   * a réussi, BR-EDIT-044) ; enregistrer de nouveau est à refaire par la personne.
    */
   const driftRefusal = ref<Extract<SaveRefusal, { kind: "service_drift" }> | null>(null);
   const driftMessage = computed(() =>
-    driftRefusal.value && service().drift !== "none" ? driftRefusalText(driftRefusal.value) : null,
+    driftRefusal.value ? driftRefusalBody(driftRefusal.value) : null,
   );
+  watch(
+    () => service().drift,
+    (now, before) => {
+      if (before !== "none" && now === "none") driftRefusal.value = null;
+    },
+  );
+
+  /**
+   * L'écart est déjà connu par la liste ET tout ce qui est à enregistrer passe par le conteneur : l'agent refuserait
+   * de toute façon (BR-EDIT-042), le refus est dit tout de suite, sans interroger l'agent ni ouvrir la confirmation.
+   * Un réglage qui ne recrée pas (ou une demande mixte, dont le fichier s'écrit) suit le chemin habituel. Rend `true`
+   * quand le refus est posé.
+   */
+  function refuseKnownDrift(): boolean {
+    const current = service();
+    if (current.drift === "none" || current.adopted !== null) return false;
+    const onlyRecreating =
+      pending.value.length > 0 &&
+      pending.value.every((model) => model.effect === "recreate") &&
+      otherChanges.value.length === 0 &&
+      drifts.value.length === 0;
+    if (!onlyRecreating) return false;
+    driftRefusal.value = {
+      kind: "service_drift",
+      drift: current.drift,
+      driftDetail: current.driftDetail,
+    };
+    return true;
+  }
 
   function wipe(): void {
     wipeEdits(edits);
@@ -470,6 +499,7 @@ export function useGameSettings(
     analyze,
     refusalText,
     driftMessage,
+    refuseKnownDrift,
     reload: load,
     discard: wipe,
     busy: action.busy,

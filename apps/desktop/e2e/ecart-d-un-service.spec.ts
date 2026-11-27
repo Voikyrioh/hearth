@@ -139,9 +139,136 @@ test("lecture seule : le bandeau est visible, le bouton inactif avec sa raison",
   await row(page, "h_minecraft").click();
   await expect(page.locator("[data-drift-banner]")).toBeVisible();
   await expect(page.locator("[data-drift-recreate]")).toHaveAttribute("aria-disabled", "true");
-  await expect(page.locator("[data-drift-banner] [data-rights-reason]")).toContainText(
-    "Votre compte ne peut pas gérer les services de ce serveur.",
+  // Une ligne courte à côté du bouton, sans le bloc de la commande dans le bandeau (N6).
+  await expect(page.locator("[data-drift-banner] [data-drift-reason]")).toHaveText(
+    "Réservé aux comptes qui gèrent les services.",
   );
+  await expect(page.locator("[data-drift-banner] [data-rights-reason]")).toHaveCount(0);
+});
+
+test("lecture seule : le menu de la ligne existe, « Recréer le service » inactif avec sa raison", async ({
+  page,
+}) => {
+  await open(page, "#/servers/forge/services", (p) =>
+    sim(p, (s) => s.setServiceRightOnServer("forge", "marie", false)),
+  );
+  await expect(row(page, "h_propre").locator("[data-row-menu-button]")).toHaveCount(0);
+  await row(page, "h_minecraft").locator("[data-row-menu-button]").click();
+  const item = page.locator('[data-row-menu-item="recreate"]');
+  await expect(item).toHaveAttribute("aria-disabled", "true");
+  await expect(item).toContainText("Votre compte ne peut pas gérer les services de ce serveur.");
+});
+
+test("conteneur absent : la fiche dit pourquoi aucun geste de pilotage n'est proposé", async ({
+  page,
+}) => {
+  await open(page);
+  await row(page, "h_valheim").click();
+  await expect(page.locator("[data-lifecycle-note]")).toHaveText(
+    "Démarrer, Redémarrer et Arrêter ne sont pas proposés : il n'y a pas de conteneur à piloter.",
+  );
+});
+
+test("le bandeau défile avec le contenu, plein largeur, « Ce qui diffère » en pastilles", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open(page);
+  await row(page, "h_minecraft").click();
+  const banner = page.locator("[data-drift-banner]");
+  await expect(banner.locator(".band__chip")).toHaveCount(2);
+  await expect(page.locator("[data-detail-pinned] [data-drift-banner]")).toHaveCount(0);
+  const before = (await banner.boundingBox())?.y ?? 0;
+  await page.locator("[data-service-detail]").evaluate((el) => el.scrollBy(0, 120));
+  const after = (await banner.boundingBox())?.y ?? 0;
+  expect(after).toBeLessThan(before);
+  // À 1920 le bandeau prend toute la largeur de la fiche.
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const width = (await banner.boundingBox())?.width ?? 0;
+  const detail = (await page.locator("[data-service-detail]").boundingBox())?.width ?? 1;
+  expect(width).toBeGreaterThan(detail - 40);
+});
+
+test("« Recréation de … » : opérations en cours, « Voir » rouvre la progression, une seule issue", async ({
+  page,
+}) => {
+  await open(page);
+  await row(page, "h_minecraft").click();
+  await page.locator("[data-drift-recreate]").click();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog.getByText("Mot de passe Hearth")).toBeVisible();
+  await dialog.locator("[data-reauth-field] input").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "Recréer le service" }).click();
+  await expect(page.locator("[data-recreate-progress]")).toContainText("Recréation de minecraft");
+  await page.locator("[data-recreate-close]").click();
+  const strip = page.locator("[data-operations-strip]");
+  await expect(strip.locator("[data-operation-title]")).toHaveText("Recréation de minecraft");
+  await expect(page.locator("[data-service-detail] [data-operation]")).toContainText(
+    "Recréation de minecraft",
+  );
+  await strip.getByRole("button", { name: "Voir" }).click();
+  await expect(page.locator("[data-recreate-progress]")).toContainText("Recréation de minecraft");
+  const [op] = await sim(page, (s) => s.recreates.running("forge"));
+  await sim(page, (s, id) => s.recreates.succeed("forge", id as string), op.operationId);
+  await expect(page.locator("[data-recreate-success]")).toBeVisible();
+  await expect(page.locator('[data-kind="success"]')).toHaveCount(0);
+});
+
+test("réglages : le refus est visible là où l'on a cliqué, au focus, sans confirmation quand l'écart est connu", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, "#/servers/forge/services", (p) =>
+    sim(
+      p,
+      (s, gib) => {
+        const bridge = s as unknown as {
+          services: { upsert(serverId: string, patch: Record<string, unknown>): void };
+          catalog: { get(id: string): unknown };
+          gameSettings: { register(...args: unknown[]): void };
+        };
+        bridge.services.upsert("forge", {
+          key: "h_game",
+          name: "terraria",
+          origin: "hearth",
+          state: "running",
+          drift: "modified_outside",
+          driftDetail: {
+            fields: ["memory"],
+            memory: { observed: 16 * (gib as number), described: 12 * (gib as number) },
+            cpu: null,
+          },
+        });
+        bridge.gameSettings.register("forge", "h_game", bridge.catalog.get("terraria"), [
+          { id: "password", value: "secret-1" },
+        ]);
+      },
+      GIB,
+    ),
+  );
+  await page.evaluate(() => {
+    window.location.hash = "#/servers/forge/services?service=h_game&onglet=reglages";
+  });
+  await expect(page.locator("[data-settings-tab]")).toBeVisible();
+  await page.getByRole("radio", { name: "Tout afficher" }).click();
+  await page.evaluate(() => {
+    for (const details of document.querySelectorAll("[data-setting-theme]")) {
+      (details as HTMLDetailsElement).open = true;
+    }
+  });
+  const field = page.locator('[data-setting="announcement_box_range"]').locator("input, textarea");
+  await field.fill("5");
+  await page.locator("[data-settings-save]").scrollIntoViewIfNeeded();
+  await page.locator("[data-settings-save]").click();
+  // Pas de confirmation : le refus est dit tout de suite, visible, au focus.
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const refusal = page.locator("[data-settings-drift]");
+  await expect(refusal).toBeInViewport();
+  await expect(refusal.locator("h3")).toHaveText("Vos réglages n'ont pas été enregistrés");
+  await expect(page.locator("[data-settings-drift-box]")).toBeFocused();
+  await expect(page.locator("[data-settings-recreate]")).toHaveText("Recréer le service");
+  // La saisie est gardée.
+  await expect(field).toHaveValue("5");
 });
 
 for (const width of [1100, 1280]) {

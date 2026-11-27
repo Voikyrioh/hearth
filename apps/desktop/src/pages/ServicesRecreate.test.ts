@@ -179,9 +179,12 @@ describe("le bandeau de la fiche (HRT-308, BR-EDIT-038, BR-EDIT-039)", () => {
       "processeur (4 sur le serveur, 2 dans Hearth)",
     );
     expect(wrapper.get("[data-drift-recreate]").text()).toBe("Recréer le service");
-    // Au-dessus des onglets, donc visible depuis chacun.
+    // Il défile avec le contenu (hors du bloc épinglé : il ne mange pas l'écran) et se voit depuis chaque onglet.
     const pinned = wrapper.get("[data-detail-pinned]");
-    expect(pinned.find("[data-drift-banner]").exists()).toBe(true);
+    expect(pinned.find("[data-drift-banner]").exists()).toBe(false);
+    // « Ce qui diffère » en pastilles, avec l'icône sur le bouton.
+    expect(banner.findAll(".band__chip")).toHaveLength(2);
+    expect(wrapper.find("[data-drift-recreate] svg").exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -207,9 +210,11 @@ describe("le bandeau de la fiche (HRT-308, BR-EDIT-038, BR-EDIT-039)", () => {
     );
     expect(wrapper.find("[data-drift-banner]").exists()).toBe(true);
     expect(wrapper.get("[data-drift-recreate]").attributes("aria-disabled")).toBe("true");
-    expect(wrapper.get("[data-rights-reason]").text()).toContain(
-      "Votre compte ne peut pas gérer les services de ce serveur.",
+    // Une ligne courte à côté du bouton, sans le bloc de la commande dans le bandeau.
+    expect(wrapper.get("[data-drift-reason]").text()).toBe(
+      "Réservé aux comptes qui gèrent les services.",
     );
+    expect(wrapper.get("[data-drift-banner]").find("[data-rights-reason]").exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -218,9 +223,9 @@ describe("le bandeau de la fiche (HRT-308, BR-EDIT-038, BR-EDIT-039)", () => {
       bridge.serviceOps.accept("forge", { key: "h_web", kind: "backup" }, "claire"),
     );
     expect(wrapper.get("[data-drift-recreate]").attributes("aria-disabled")).toBe("true");
-    expect(wrapper.get("[data-drift-reason]").text()).toBe(
-      "Une action est déjà en cours sur ce service.",
-    );
+    // « Une action est en cours sur ce service » est dit par la fiche, pas répété dans le bandeau.
+    expect(wrapper.get("[data-drift-banner]").text()).not.toContain("Une action est");
+    expect(wrapper.find("[data-drift-reason]").exists()).toBe(false);
     wrapper.unmount();
   });
 });
@@ -331,6 +336,8 @@ describe("le dialogue « Recréer {nom} ? » (BR-EDIT-041, BR-EDIT-045)", () => 
     expect(dialogText()).toContain(
       "Rien à recréer : le service correspond déjà à sa configuration.",
     );
+    // Ce n'est pas un refus : pas de « a changé, relisez » en plus.
+    expect(dialogText()).not.toContain("a changé depuis que vous avez ouvert cette fenêtre");
     expect(bridge.recreates.received).toEqual([]);
     wrapper.unmount();
   });
@@ -369,6 +376,84 @@ describe("le dialogue « Recréer {nom} ? » (BR-EDIT-041, BR-EDIT-045)", () => 
     await flushPromises();
     expect(bridge.recreates.received).toEqual([]);
     expect(toasts()).toEqual([]);
+    wrapper.unmount();
+  });
+});
+
+describe("revue de Nora (0.2.3)", () => {
+  it("le champ de confirmation s'appelle « Mot de passe Hearth »", async () => {
+    const { wrapper } = await open();
+    await openDialog(wrapper);
+    expect(dialogText()).toContain("Mot de passe Hearth");
+    wrapper.unmount();
+  });
+
+  it("conteneur absent : la fiche dit pourquoi Démarrer, Redémarrer et Arrêter ne sont pas proposés", async () => {
+    const { wrapper } = await open(undefined, "h_gone");
+    expect(wrapper.get("[data-lifecycle-note]").text()).toContain(
+      "Démarrer, Redémarrer et Arrêter ne sont pas proposés : il n'y a pas de conteneur à piloter.",
+    );
+    wrapper.unmount();
+  });
+
+  it("la recréation se nomme « Recréation de web » dans les opérations en cours, « Voir » rouvre sa progression, une seule issue", async () => {
+    const { wrapper, bridge } = await open();
+    await openDialog(wrapper);
+    await confirmDialog("Recréer le service", OWN);
+    // Fermée en cours : la recréation continue, elle reste dans les opérations en cours sous son vrai nom.
+    document.querySelector<HTMLElement>("[data-recreate-close]")?.click();
+    await flushPromises();
+    expect(document.querySelector("[data-recreate-progress]")).toBeNull();
+    const strip = wrapper.get("[data-operations-strip]");
+    expect(strip.get("[data-operation-title]").text()).toBe("Recréation de web");
+    expect(wrapper.get("[data-operation]").text()).toContain("Recréation de web");
+    // « Voir » rouvre la progression de la recréation.
+    await strip.get("button").trigger("click");
+    await flushPromises();
+    expect(document.querySelector("[data-recreate-progress]")?.textContent).toContain(
+      "Recréation de web",
+    );
+    // Une seule issue : celle de la fenêtre, aucune notification en plus.
+    const [op] = bridge.recreates.running("forge");
+    bridge.recreates.succeed("forge", op?.operationId ?? "");
+    await flushPromises();
+    expect(document.querySelector("[data-recreate-success]")?.textContent).toContain(
+      "Le service web a été recréé",
+    );
+    expect(toasts().filter((message) => message.includes("recréé"))).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("fermée avant la fin, l'issue est annoncée avec le texte de la spec, pas « La modification de web a réussi »", async () => {
+    const { wrapper, bridge } = await open();
+    await openDialog(wrapper);
+    await confirmDialog("Recréer le service", OWN);
+    document.querySelector<HTMLElement>("[data-recreate-close]")?.click();
+    await flushPromises();
+    const [op] = bridge.recreates.running("forge");
+    bridge.recreates.succeed("forge", op?.operationId ?? "");
+    await flushPromises();
+    expect(toasts()).toContain(
+      "Le service web a été recréé et tourne avec la configuration enregistrée dans Hearth.",
+    );
+    expect(toasts().join(" ")).not.toContain("modification");
+    wrapper.unmount();
+  });
+
+  it("sans le droit, le menu de la ligne existe avec « Recréer le service » inactif et sa raison", async () => {
+    const { wrapper } = await open((bridge) =>
+      bridge.setServiceRightOnServer("forge", "marie", false),
+    );
+    expect(row(wrapper, "h_ok").find("[data-row-menu-button]").exists()).toBe(false);
+    await row(wrapper, "h_web").get("[data-row-menu-button]").trigger("click");
+    await flushPromises();
+    const item = document.querySelector<HTMLElement>('[data-row-menu-item="recreate"]');
+    expect(item?.getAttribute("aria-disabled")).toBe("true");
+    expect(item?.textContent).toContain(
+      "Votre compte ne peut pas gérer les services de ce serveur.",
+    );
+    // Aucun geste de pilotage pour ce compte.
+    expect(document.querySelector('[data-row-menu-item="stop"]')).toBeNull();
     wrapper.unmount();
   });
 });

@@ -13,6 +13,7 @@ import {
   type ServiceInfo,
   type ServiceOperation,
 } from "@/link";
+import { noteRecreation, recreationOf } from "@/serviceOps/recreations";
 import { declaredDrift } from "@/services/drift";
 import { useServiceRightsStore } from "@/stores/serviceRights";
 import { useToastsStore } from "@/stores/toasts";
@@ -168,6 +169,7 @@ export function useServiceRecreate(
       return { kind: "unknown" };
     }
     if (result.kind === "started") {
+      noteRecreation(result.opId, running);
       follow.begin(result.opId);
       launch.value = { operationId: result.opId, name: service.name, running, unknown: false };
       ended.value = null;
@@ -176,8 +178,9 @@ export function useServiceRecreate(
     }
     if (result.kind === "nothing_to_do") {
       // L'écart a disparu entre-temps : rien n'est fait, le dialogue le dit (BR-EDIT-045).
+      // Pas un refus : « Rien à recréer » est dit par le dialogue, qui reste ouvert sans message d'erreur.
       read.value = { kind: "nothing" };
-      return { kind: "refused", refusal: { kind: "conflict" } };
+      return { kind: "refused", refusal: { kind: "nothing_to_do" } };
     }
     const refusal = result.refusal;
     if (refusal.kind === "conflict" || refusal.kind === "drift_changed") {
@@ -197,20 +200,37 @@ export function useServiceRecreate(
   const operation = follow.operation;
   const finished = follow.finished;
 
+  // La fenêtre de suivi dit l'issue elle-même (réussite comprise) : aucune notification en plus, sinon le même message
+  // paraîtrait deux fois. Fermée avant la fin, l'issue est annoncée comme les autres (`release`), avec le texte de la spec.
   watch(finished, (done) => {
     const shown = launch.value;
     if (!done || !shown) return;
     ended.value = done.operation;
     if (done.operation.status === "succeeded") {
-      const message = t(
-        shown.running ? "drift.progress.successRunning" : "drift.progress.successStopped",
-        { name: shown.name },
-      );
-      if (!done.announced) toasts.push({ kind: "success", message });
       const service = target.value;
       if (service) options.onDone?.(service);
     }
   });
+
+  /**
+   * « Voir » dans « Opérations en cours » : une recréation lancée d'ici et encore en cours rouvre sa progression.
+   * Rend `false` si l'opération n'en est pas une (ou si une fenêtre de recréation est déjà ouverte).
+   */
+  function resume(service: ServiceInfo, shown: ServiceOperation): boolean {
+    const known = recreationOf(shown.id);
+    if (!known || phase.value !== "closed") return false;
+    target.value = service;
+    launch.value = {
+      operationId: shown.id,
+      name: service.name,
+      running: known.running,
+      unknown: false,
+    };
+    ended.value = null;
+    follow.begin(shown.id);
+    phase.value = "progress";
+    return true;
+  }
 
   /** « Fermer » : l'issue est dite ; ou la recréation continue en arrière-plan. */
   function closeProgress(): void {
@@ -233,6 +253,7 @@ export function useServiceRecreate(
     load,
     closeConfirm,
     perform,
+    resume,
     closeProgress,
   };
 }

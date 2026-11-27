@@ -167,6 +167,18 @@ export function driftRefusalText(refusal: {
     : t("drift.settings.modified", { list: joinWords(words) });
 }
 
+/** Le corps du refus affiché dans la page (le titre « Vos réglages n'ont pas été enregistrés » est à part). */
+export function driftRefusalBody(refusal: {
+  drift: "none" | "modified_outside" | "container_missing" | "unknown";
+  driftDetail: DriftDetail | null;
+}): string {
+  if (refusal.drift === "container_missing") return t("drift.settings.missingBody");
+  const words = driftFields(refusal.driftDetail);
+  return words.length === 0
+    ? t("drift.settings.modifiedBareBody")
+    : t("drift.settings.modifiedBody", { list: joinWords(words) });
+}
+
 /** Le refus d'un enregistrement, en phrase ; `undefined` : un refus de la confirmation, que la fenêtre dit elle-même. */
 export function saveRefusalText(
   refusal: SaveRefusal,

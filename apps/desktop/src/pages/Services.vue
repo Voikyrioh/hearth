@@ -245,7 +245,10 @@ function seeOperation(tracked: TrackedOperation) {
   openDetail(tracked.operation.key);
   // Un arrêt ou un redémarrage de serveur de jeu : « Voir » rouvre la séquence, avec son étape et son décompte.
   const service = listServices.value.find((item) => item.key === tracked.operation.key);
-  if (service) void lifecycle.resumeSequence(service, tracked.operation);
+  if (!service) return;
+  // Une recréation lancée d'ici : « Voir » rouvre sa progression.
+  if (recreation.resume(service, tracked.operation)) return;
+  void lifecycle.resumeSequence(service, tracked.operation);
 }
 /**
  * La fenêtre de décision, ouverte sur l'opération qui attend. On retient son identifiant et on relit le magasin :
@@ -399,6 +402,13 @@ function controlsFor(service: ServiceInfo): Controls | null {
     lock: pilotLock(service, running, server.value.username),
     engineReady: engineReady.value,
   });
+}
+/**
+ * Sans le droit de gérer les services la ligne n'a aucun geste de pilotage, mais le menu existe pour « Recréer le
+ * service » d'un service qui diffère : inactif, avec sa raison (BR-EDIT-045). Pas d'écart : pas de menu.
+ */
+function readOnlyControls(): Controls {
+  return { gestures: [], disabled: false, reason: null, note: null, by: null };
 }
 /** Une action tient le service visé par la fenêtre ouverte (BR-LIFE-013, 022). */
 const lifecycleLocked = computed(() => {
@@ -584,8 +594,8 @@ async function openDocs() {
                 ref="table"
                 :services="listServices"
                 :selected-key="selectedKey"
-                :controls-for="rights.canAct.value ? controlsFor : undefined"
-                :recreate-for="rights.canAct.value ? recreateFor : undefined"
+                :controls-for="rights.canAct.value ? controlsFor : readOnlyControls"
+                :recreate-for="recreateFor"
                 @open="openDetail"
                 @gesture="lifecycle.request"
                 @recreate="recreation.request"
