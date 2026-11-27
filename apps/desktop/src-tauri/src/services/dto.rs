@@ -19,6 +19,8 @@ use hearth_proto::api::services::{
 use serde::Serialize;
 use specta::Type;
 
+use crate::service_ops::recreate_dto::{DriftDetailDto, DriftKindDto};
+
 /// Le droit « gérer les services » du compte connecté (HRT-78, ADR-0041, BR-GRANT-011), en lecture seule.
 /// `known` faux : l'agent n'annonce pas `service-rights` (BR-GRANT-016), `granted` est alors toujours faux.
 /// `account` : l'identifiant du compte connecté, texte de l'agent (l'interface le valide avant tout affichage).
@@ -466,7 +468,7 @@ impl From<&hearth_proto::api::services::BusyInfo> for BusyDto {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
 pub struct ServiceDto {
     pub key: String,
     pub name: String,
@@ -514,6 +516,11 @@ pub struct ServiceDto {
     pub details_reserved: bool,
     /// L'action qui tient le service (`BR-SVC-031`) ; absente si rien ne le tient ou si le compte ne lit pas ses opérations.
     pub busy: Option<BusyDto>,
+    /// L'écart avec la description (HRT-304, `BR-EDIT-038`) ; absent : aucun écart connu (service adopté, agent
+    /// plus ancien). Une variante inconnue est ignorée, jamais lue comme un écart.
+    pub drift: Option<DriftKindDto>,
+    #[serde(rename = "driftDetail")]
+    pub drift_detail: Option<DriftDetailDto>,
 }
 
 impl From<&ServiceItem> for ServiceDto {
@@ -550,6 +557,8 @@ impl From<&ServiceItem> for ServiceDto {
             // `busy` : l'action qui tient le service (HRT-84) ; `last_action` : pas encore affichée.
             busy,
             last_action: _,
+            drift,
+            drift_detail,
         } = item;
         Self {
             key: key.clone(),
@@ -591,12 +600,14 @@ impl From<&ServiceItem> for ServiceDto {
             adopted: adopted.as_ref().map(AdoptionDto::from),
             details_reserved: *details_reserved,
             busy: busy.as_ref().map(BusyDto::from),
+            drift: drift.map(DriftKindDto::from),
+            drift_detail: drift_detail.as_ref().map(DriftDetailDto::from),
         }
     }
 }
 
 /// Ce que l'agent dit des services d'un serveur : l'état complet, ou « cet agent ne les gère pas ».
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ServicesViewDto {
     Supported {

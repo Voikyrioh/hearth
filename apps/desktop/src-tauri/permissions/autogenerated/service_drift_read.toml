@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-service-drift-read"
+description = "Enables the service_drift_read command without any pre-configured scope."
+commands.allow = ["service_drift_read"]
+
+[[permission]]
+identifier = "deny-service-drift-read"
+description = "Denies the service_drift_read command without any pre-configured scope."
+commands.deny = ["service_drift_read"]

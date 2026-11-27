@@ -60,6 +60,8 @@
           "graceS": 30,
           "adopted": { "by": "claire", "at": "2026-10-13T08:00:00Z" },
           "detailsReserved": true,
+          "drift": null,
+          "driftDetail": null,
           "busy": { "kind": "update", "by": "marie", "since": "2026-10-13T09:30:00Z" }
         },
         {
@@ -89,6 +91,8 @@
           "graceS": null,
           "adopted": null,
           "detailsReserved": false,
+          "drift": null,
+          "driftDetail": null,
           "busy": null
         }
       ]
@@ -147,6 +151,8 @@
           "graceS": null,
           "adopted": null,
           "detailsReserved": false,
+          "drift": null,
+          "driftDetail": null,
           "busy": null
         }
       ]

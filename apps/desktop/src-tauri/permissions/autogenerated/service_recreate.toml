@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-service-recreate"
+description = "Enables the service_recreate command without any pre-configured scope."
+commands.allow = ["service_recreate"]
+
+[[permission]]
+identifier = "deny-service-recreate"
+description = "Denies the service_recreate command without any pre-configured scope."
+commands.deny = ["service_recreate"]
