@@ -20,8 +20,11 @@ withDefaults(
 </template>
 
 <style scoped>
+/* Une icône et son texte sur UNE ligne (FIX:01M89RX0B4GWJR1J07V37C8SD2) : `HIcon` est un bloc, dans une boîte « inline-block » il passait au-dessus du texte. */
 .tag {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   padding: var(--space-half) var(--space-2);
   border: var(--border-width) solid var(--bd);
   border-radius: var(--radius-pill);

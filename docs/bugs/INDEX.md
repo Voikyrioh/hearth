@@ -4,6 +4,7 @@ Fiches d'anomalies découvertes et corrigées : marquage `// FIX:{ULID}` dans le
 
 | Fiche | Titre | Date |
 |---|---|---|
+| [FIX-01M89RX0B4GWJR1J07V37C8SD2](./FIX-01M89RX0B4GWJR1J07V37C8SD2.md) | Le badge « Figé » des réglages s'affichait avec le cadenas au-dessus du texte, en pastille ronde | 2026-11-25 |
 | [FIX-01M7GQRDE4VBF9CMCJJMM6MK93](./FIX-01M7GQRDE4VBF9CMCJJMM6MK93.md) | Le verrou « Une action est en cours sur ce service » restait affiché après un arrêt réussi (HRT-219) | 2026-11-16 |
 | [FIX-01M7GQRC6QSEZH39F7M4DD04B4](./FIX-01M7GQRC6QSEZH39F7M4DD04B4.md) | Les barres de progression étaient en fuseau effilé au lieu d'une barre arrondie (HRT-220) | 2026-11-16 |
 | [FIX-01M7GV3QBKS9TJNSSAP2XBR4FX](./FIX-01M7GV3QBKS9TJNSSAP2XBR4FX.md) | La page de fiche du catalogue ne remplissait pas la largeur et ses deux boutons étaient incompréhensibles (HRT-221) | 2026-11-16 |

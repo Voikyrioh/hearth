@@ -6,4 +6,4 @@ Atome · `apps/desktop/src/components/atoms/HTag.vue`
 
 - Props : `tone` (`neutral`, `accent`, `ok`, `warn`, `crit`), `interactive` (HRT-135 : l'étiquette est un `<button type="button">` ; le clic passe à l'appelant)
 - Événements et slots : slot par défaut
-- Notes : Tests : `atoms.test.ts`.
+- Notes : `display: inline-flex` : une icône (`HIcon`, bloc) et son texte tiennent sur une ligne (FIX-01M89RX0B4GWJR1J07V37C8SD2). Tests : `atoms.test.ts`.
