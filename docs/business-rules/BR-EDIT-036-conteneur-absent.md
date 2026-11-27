@@ -5,13 +5,15 @@ titre: Un service dont le conteneur a disparu reste listé et n'est jamais recr�
 statut: active
 invariant: true
 source: contexts/hearth/conceptions/2026-10-13-fonctionnelle-modifier-un-service.md (BR-EDIT-036), contexts/hearth/conceptions/2026-10-13-technique-deploiements-lots-suivants.md (sections 0, 0 bis et 6), HRT-83
-maj: 2026-10-13
+maj: 2026-11-27
 ---
 
 # BR-EDIT-036 — Un service dont le conteneur a disparu reste listé et n'est jamais recréé seul ; l'écart se calcule en domaine pur
 
 ## Règle
 `domain::services::drift::compare` rapproche la révision courante de la description et le conteneur observé : conforme, « Modifié hors de Hearth » (étiquette de révision absente ou d'un autre numéro, code d'authentification faux, image, ports, montages, redémarrage, limites différents), ou « Conteneur absent » (aucun conteneur). La fonction ne demande rien au moteur et ne corrige rien : Hearth ne recrée jamais un conteneur qu'on ne lui a pas demandé de recréer. Le geste « Recréer le service » est celui de la modification (HRT-87).
+
+**Amendement du 2026-11-27 (lot 0.2.3).** « Recréer le service » vaut aussi pour « Modifié hors de Hearth » (BR-EDIT-040) ; l'écart est affiché dans la liste et la fiche (BR-EDIT-038, BR-EDIT-039). `compare` dérive de `describe`, qui rend en plus les deux valeurs de mémoire et de processeur. Un service dont le conteneur a disparu est publié dans la liste, « Conteneur absent », sans geste de pilotage (HRT-312).
 
 ## Application (code)
 - `crates/hearth-agent/src/domain/services/drift.rs::{compare, Drift, ObservedContainer}`
@@ -31,3 +33,4 @@ maj: 2026-10-13
 
 ## Historique
 - 2026-10-13 — création (HRT-83, ADR-0044 et ADR-0045 : socle des services créés par Hearth, côté agent).
+- 2026-11-27 — amendée (lot 0.2.3, HRT-304, HRT-312 : `describe`, ligne « Conteneur absent » publiée, geste « Recréer le service » pour les deux écarts).

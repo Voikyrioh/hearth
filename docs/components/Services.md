@@ -6,3 +6,4 @@ Section « Services » d'un serveur (HRT-62), en LECTURE SEULE : la carte du mot
 
 - Aucune prop. Route `/servers/:id/services`. Tests : `pages/Services.test.ts`, `e2e/services.spec.ts`.
 - HRT-69 : la barre « Déployer un service » (`DeployButton`) au-dessus de la liste, ou dans l'état vide.
+- HRT-307, HRT-308 : l'écart et « Recréer le service ». Repère dans la liste (`ServiceTable`, `recreateFor`), bandeau de la fiche (`ServiceDetail`), `RecreateServiceDialog` et `RecreateProgress` pilotés par `composables/useServiceRecreate.ts` (`recreation.request` depuis les trois points d'entrée). Tests : `pages/ServicesRecreate.test.ts`, `e2e/ecart-d-un-service.spec.ts`.
