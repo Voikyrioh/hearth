@@ -55,6 +55,7 @@ export default defineConfig({
         "hrt65-lifecycle.spec.ts",
         "hrt69-deploy.spec.ts",
         "hrt86-delete.spec.ts",
+        "ecart-d-un-service.spec.ts",
         "hrt96-transfers.spec.ts",
         "hrt125-pack.spec.ts",
         "hrt104-game.spec.ts",

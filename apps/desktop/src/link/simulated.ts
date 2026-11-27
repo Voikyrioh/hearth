@@ -72,6 +72,12 @@ import type {
   OperationKind,
   ServiceOperationEvent,
 } from "./serviceOps";
+import {
+  type DriftKind,
+  type DriftRead,
+  type RecreateOutcome,
+  toDriftDetail,
+} from "./serviceRecreate";
 import type { EngineInfo, EnvVariable, ServiceRights, ServicesEvent } from "./services";
 import {
   type SimAccountResult,
@@ -93,6 +99,7 @@ import { bareMachine, SimulatedMachine } from "./simulated-machine";
 import { SimulatedMods } from "./simulated-mods";
 import { SimulatedPacks } from "./simulated-packs";
 import { SimulatedReauth, simulatedPasswordNeed } from "./simulated-reauth";
+import { SimulatedRecreates } from "./simulated-recreate";
 import { SimulatedSecurity } from "./simulated-security";
 import { SimulatedServiceOps } from "./simulated-service-ops";
 import { SimulatedServices } from "./simulated-services";
@@ -283,6 +290,8 @@ export class SimulatedLinkBridge implements LinkBridge {
   readonly deploys: SimulatedDeploys;
   /** Supprimer un service (HRT-86) : l'agent simulé juge comme le vrai ; la suite est pilotée (`deletes.toStep`, `erasing`, `succeed`, `fail`). */
   readonly deletes: SimulatedDeletes;
+  /** « Recréer le service » (HRT-306) : l'agent simulé juge comme le vrai ; la suite est pilotée (`recreates.toStep`, `succeed`, `fail`). */
+  readonly recreates: SimulatedRecreates;
   /** Les sauvegardes d'un service (HRT-98) : l'agent simulé juge comme le vrai ; la suite est pilotée (`backups.seed`, `toStep`, `progress`, `succeed`, `fail`). */
   readonly backups: SimulatedBackups;
   /** Les mods d'un serveur Minecraft (HRT-260) : l'agent simulé juge comme le vrai ; la suite est pilotée (`mods.seed`, `toStep`, `succeed`, `rollBack`). */
@@ -336,6 +345,7 @@ export class SimulatedLinkBridge implements LinkBridge {
       this.machine.hostOf(id),
     );
     this.deletes = new SimulatedDeletes(this.services, this.serviceOps, this.deploys);
+    this.recreates = new SimulatedRecreates(this.services, this.serviceOps);
     this.backups = new SimulatedBackups(this.services, this.serviceOps);
     this.mods = new SimulatedMods(this.services, this.serviceOps);
     this.console = new SimulatedConsole(this.services, this.now);
@@ -344,6 +354,13 @@ export class SimulatedLinkBridge implements LinkBridge {
     this.worlds = new SimulatedWorlds((ficheId) => this.catalog.get(ficheId)?.worldImport != null);
     this.catalog.worlds = this.worlds;
     this.gameSettings = new SimulatedGameSettings(this.catalog);
+    this.gameSettings.driftOf = (serverId, key) => {
+      const found = this.services.find(serverId, key);
+      const kind = found?.drift;
+      if (!found || found.adopted !== null) return null;
+      if (kind !== "modified_outside" && kind !== "container_missing") return null;
+      return { drift: kind, driftDetail: toDriftDetail(found.driftDetail) };
+    };
     // Un service installé depuis une fiche a ses réglages dès que l'agent l'accepte.
     this.catalog.onInstalled = (serverId, key, detail, answers) => {
       this.gameSettings.register(serverId, key, detail, answers);
@@ -745,6 +762,10 @@ export class SimulatedLinkBridge implements LinkBridge {
       this.own(serverId),
     );
     if (confirmation.kind === "refused") return confirmation;
+    // Une recréation n'a rien à annuler (aucune image à récupérer dans le simulateur).
+    if (this.recreates.running(serverId).some((item) => item.operationId === opId)) {
+      return this.recreates.cancel(serverId, opId);
+    }
     // Une opération de suppression s'annule comme une autre : avant le point de non-retour seulement.
     if (this.deletes.running(serverId).some((item) => item.operationId === opId)) {
       return this.deletes.cancel(serverId, opId);
@@ -1377,6 +1398,59 @@ export class SimulatedLinkBridge implements LinkBridge {
     if (confirmation.kind === "refused") return confirmation;
     const accept = () =>
       this.games.setPublicAddress(serverId, key, address, server.username ?? "marie");
+    if (this.actionMode === "cut") {
+      this.actionMode = "ok";
+      if (this.executeBeforeCut) accept();
+      this.publish(serverId, "reconnecting");
+      const opId = `sim-op-${this.nextOperation++}`;
+      this.lastUnknownOpId = opId;
+      return { kind: "unknown", opId };
+    }
+    return accept();
+  }
+
+  async readServiceDrift(serverId: string, key: string): Promise<DriftRead> {
+    this.requireServer(serverId);
+    await this.delay();
+    if (this.events.get(serverId)?.state !== "connected") {
+      throw this.fail({ kind: "not_connected" });
+    }
+    this.calls.push("service drift read");
+    if (this.recreates.failRead) throw this.fail({ kind: "unreachable" });
+    return this.recreates.read(serverId, key);
+  }
+
+  async recreateService(
+    serverId: string,
+    key: string,
+    baseRev: number,
+    seenDrift: Exclude<DriftKind, "none">,
+    adminPassword: string | null,
+  ): Promise<RecreateOutcome> {
+    const server = this.requireServer(serverId);
+    await this.delay();
+    if (this.events.get(serverId)?.state !== "connected") {
+      throw this.fail({ kind: "not_connected" });
+    }
+    this.calls.push("service recreate");
+    // Les contrôles dans l'ordre de l'agent : droit, confirmation (jamais couverte par l'élévation), moteur, demande.
+    if (!this.accounts.ownRights(server).granted) {
+      throw this.fail({ kind: "missing_services_right" });
+    }
+    const confirmation = this.reauth.confirm(
+      serverId,
+      "service_update",
+      server.role,
+      adminPassword,
+      this.own(serverId),
+    );
+    if (confirmation.kind === "refused") return confirmation;
+    const engine = this.services.engineState(serverId);
+    if (engine !== "ready") {
+      return { kind: "refused", refusal: { kind: "engine_unavailable" } };
+    }
+    const by = server.username ?? "marie";
+    const accept = () => this.recreates.accept(serverId, key, baseRev, seenDrift, by);
     if (this.actionMode === "cut") {
       this.actionMode = "ok";
       if (this.executeBeforeCut) accept();

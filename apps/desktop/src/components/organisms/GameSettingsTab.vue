@@ -43,7 +43,12 @@ const props = defineProps<{
   consoleServed?: boolean;
 }>();
 
-const emit = defineEmits<{ restart: [service: ServiceInfo]; openConsole: [] }>();
+const emit = defineEmits<{
+  restart: [service: ServiceInfo];
+  openConsole: [];
+  /** « Recréer le service » depuis le message de refus (HRT-309, BR-EDIT-044). */
+  recreate: [];
+}>();
 
 const state = useGameSettings(
   () => props.serverId,
@@ -90,6 +95,11 @@ function openSave() {
 
 async function performSave(adminPassword: string | null): Promise<ActReport> {
   const report = await state.save(adminPassword);
+  // Refusé pour un écart avec la description : la fenêtre se ferme, le message est dans la page avec son bouton, la
+  // saisie est gardée (BR-EDIT-042). Le refus n'est pas un résultat inconnu : seule la fermeture est voulue.
+  if (report.kind === "refused" && report.refusal?.kind === "service_drift") {
+    return { kind: "unknown" };
+  }
   if (report.kind === "done" && restartNow.value && canRestart.value) {
     emit("restart", props.service);
   }
@@ -183,6 +193,23 @@ function openToken(id: string) {
     </Callout>
 
     <template v-else-if="state.phase.value === 'ready' && state.view.value">
+      <!-- Enregistrement refusé à cause de l'écart avec la description (HRT-309) : la saisie est gardée -->
+      <Callout v-if="state.driftMessage.value" tone="error" role="alert" data-settings-drift>
+        {{ state.driftMessage.value }}
+        <template #actions>
+          <HButton
+            variant="secondary"
+            size="sm"
+            needs-link
+            :disabled="!connected || !engineReady"
+            data-settings-recreate
+            @click="emit('recreate')"
+          >
+            {{ t("drift.recreate") }}
+          </HButton>
+        </template>
+      </Callout>
+
       <!-- Un seul bandeau à la fois, par priorité (design 16.2) -->
       <ImposedBrokenBanner
         v-if="state.banner.value === 'imposed'"

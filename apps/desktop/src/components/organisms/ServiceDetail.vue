@@ -28,6 +28,7 @@ import {
   reachText,
   restartText,
 } from "@/services/detail";
+import { recreateOf } from "@/services/drift";
 import { imageLabel, loopBand, portLabel, stateLine } from "@/services/format";
 import { mayBeGame } from "@/services/game";
 import { holdsNavigation } from "@/services/leaveGuard";
@@ -54,6 +55,7 @@ import GameCards from "./GameCards.vue";
 import GameSettingsTab from "./GameSettingsTab.vue";
 import LogViewer from "./LogViewer.vue";
 import ModsTab from "./ModsTab.vue";
+import ServiceDriftBanner from "./ServiceDriftBanner.vue";
 
 // Le détail d'un service (HRT-63, BR-SVC-007, 016, 023, 027, 028), à droite de la liste. Les données viennent de la
 // liste déjà chargée (aucune lecture à l'ouverture) ; seules les valeurs des variables se demandent, à part
@@ -92,6 +94,8 @@ const emit = defineEmits<{
   decide: [operation: TrackedOperation];
   gesture: [service: ServiceInfo, gesture: Gesture];
   delete: [service: ServiceInfo];
+  /** « Recréer le service » (HRT-308) : depuis le bandeau d'écart ou le message de refus des réglages. */
+  recreate: [service: ServiceInfo];
   addServer: [];
 }>();
 
@@ -140,6 +144,17 @@ const followedInTab = computed(
 const controls = computed<Controls | null>(() =>
   service.value
     ? controlsOf({
+        service: service.value,
+        gate: props.gate,
+        lock: lock.value,
+        engineReady: props.engineReady,
+      })
+    : null,
+);
+/** « Recréer le service » (HRT-308, BR-EDIT-040, BR-EDIT-045) : le bandeau d'écart, au-dessus des onglets. */
+const recreate = computed(() =>
+  service.value && !gone.value
+    ? recreateOf({
         service: service.value,
         gate: props.gate,
         lock: lock.value,
@@ -370,6 +385,15 @@ const commandNote = computed(() => {
         <p v-if="adopted" class="detail__adopted" data-detail-adopted>{{ adopted }}</p>
       </template>
 
+      <!-- L'écart avec la description (HRT-308) : au-dessus des onglets, donc visible depuis chacun -->
+      <ServiceDriftBanner
+        v-if="service && !gone"
+        :service="service"
+        :recreate="recreate"
+        :gate="gate"
+        @recreate="emit('recreate', service)"
+      />
+
       <!-- Les onglets restent avec le nom : toujours visibles, au défilement comme à l'ouverture d'un écran de l'onglet -->
       <HTabs
         v-if="service"
@@ -422,6 +446,7 @@ const commandNote = computed(() => {
         :engine-ready="engineReady"
         :console-served="hasConsole"
         @restart="emit('gesture', service, 'restart')"
+        @recreate="emit('recreate', service)"
         @open-console="changeTab('console')"
       />
     </div>

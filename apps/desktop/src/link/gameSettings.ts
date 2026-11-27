@@ -4,6 +4,7 @@ import type {
   SaveSettingsRequestDto,
   SettingsReadDto,
 } from "@/bindings";
+import { type DriftDetail, type DriftKind, toDriftDetail, toDriftKind } from "./serviceRecreate";
 
 /**
  * Les réglages d'un serveur de jeu (HRT-109, ADR-0051, `BR-FICHE-037`, `040` à `049`, `051` à `054`) : types de l'interface, côté pont. Aucune
@@ -116,6 +117,8 @@ export type SaveRefusal =
   | { kind: "setting_refused"; id: string | null; reason: string; character: string | null }
   | { kind: "recreate_not_available"; ids: string[] }
   | { kind: "operation_in_progress" }
+  /** Le service diffère de sa description : rien n'est enregistré, la saisie est gardée (HRT-309). */
+  | { kind: "service_drift"; drift: DriftKind; driftDetail: DriftDetail | null }
   | { kind: "service_not_found" }
   | { kind: "invalid" }
   | { kind: "other" };
@@ -198,6 +201,19 @@ export function toSaveOutcome(dto: BoundSaveOutcome): SaveOutcome {
     case "unknown":
       return { kind: "unknown", opId: dto.opId };
     case "refused":
-      return { kind: "refused", refusal: dto.refusal };
+      return { kind: "refused", refusal: toSaveRefusal(dto.refusal) };
   }
+}
+
+function toSaveRefusal(
+  dto: Extract<BoundSaveOutcome, { kind: "refused" }>["refusal"],
+): SaveRefusal {
+  if (dto.kind === "service_drift") {
+    return {
+      kind: "service_drift",
+      drift: toDriftKind(dto.drift),
+      driftDetail: toDriftDetail(dto.driftDetail),
+    };
+  }
+  return dto;
 }

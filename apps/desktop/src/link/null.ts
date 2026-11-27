@@ -262,6 +262,12 @@ export class NullLinkBridge implements LinkBridge {
   async setPublicAddress(): Promise<never> {
     return this.unavailable();
   }
+  async readServiceDrift(): Promise<never> {
+    return this.unavailable();
+  }
+  async recreateService(): Promise<never> {
+    return this.unavailable();
+  }
   async readGameView(): Promise<never> {
     return this.unavailable();
   }

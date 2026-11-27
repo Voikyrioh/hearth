@@ -2,7 +2,8 @@ import { safeText } from "@/audit/text";
 import { characterName } from "@/fiche/character";
 import { answerIssueText } from "@/fiche/messages";
 import { type MessageKey, t } from "@/i18n";
-import type { FicheSetting, ImportState, SaveRefusal, SettingEffect } from "@/link";
+import type { DriftDetail, FicheSetting, ImportState, SaveRefusal, SettingEffect } from "@/link";
+import { driftFields, joinWords } from "@/services/drift";
 import { listIssue, listText, valueIssue } from "./edits";
 import { isSecret, type SettingModel } from "./model";
 
@@ -140,6 +141,7 @@ const SAVE_REFUSALS: Record<SaveRefusal["kind"], true> = {
   setting_refused: true,
   recreate_not_available: true,
   operation_in_progress: true,
+  service_drift: true,
   service_not_found: true,
   invalid: true,
   other: true,
@@ -148,6 +150,21 @@ const SAVE_REFUSALS: Record<SaveRefusal["kind"], true> = {
 /** Le refus que la fenêtre de confirmation rend est-il l'un de ceux d'un enregistrement ? (Un autre n'a pas de texte ici.) */
 export function isSaveRefusal(refusal: { kind: string }): refusal is SaveRefusal {
   return Object.hasOwn(SAVE_REFUSALS, refusal.kind);
+}
+
+/**
+ * Le refus « le service diffère de sa description » (HRT-309, BR-EDIT-042) : il dit l'écart et ce qui diffère, que RIEN
+ * n'a été enregistré et que la saisie est gardée. Jamais le message du conflit de réglages (BR-EDIT-043).
+ */
+export function driftRefusalText(refusal: {
+  drift: "none" | "modified_outside" | "container_missing" | "unknown";
+  driftDetail: DriftDetail | null;
+}): string {
+  if (refusal.drift === "container_missing") return t("drift.settings.missing");
+  const words = driftFields(refusal.driftDetail);
+  return words.length === 0
+    ? t("drift.settings.modifiedBare")
+    : t("drift.settings.modified", { list: joinWords(words) });
 }
 
 /** Le refus d'un enregistrement, en phrase ; `undefined` : un refus de la confirmation, que la fenêtre dit elle-même. */
@@ -178,6 +195,8 @@ export function saveRefusalText(
       return t("gameSettings.saveRefusals.recreate");
     case "operation_in_progress":
       return t("gameSettings.saveRefusals.busy");
+    case "service_drift":
+      return driftRefusalText(refusal);
     case "service_not_found":
       return t("gameSettings.saveRefusals.notFound");
     case "invalid":

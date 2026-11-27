@@ -126,6 +126,8 @@ export class SimulatedServices {
       adopted: null,
       detailsReserved: false,
       busy: null,
+      drift: null,
+      driftDetail: null,
       ...patch,
       image: { ref: "nginx", tag: "1.27", shortId: "0123456789ab", ...patch.image },
     };

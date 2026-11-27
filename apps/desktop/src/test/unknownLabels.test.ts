@@ -347,6 +347,10 @@ const NOT_SHOWN: Record<string, string> = {
     "l'état d'une étape n'est pas affiché : seule l'étape courante l'est, par son code connu",
   TrustLevelDto:
     "ne s'affiche pas : sert à la règle du mot de passe (inconnu = le plus strict), testé dans simulated-reauth.test.ts et password_need",
+  DriftKindDto:
+    "un écart inconnu se lit « aucun écart » (toDriftKind) : jamais un écart inventé, jamais un libellé (drift.test.ts, HRT-307)",
+  DriftFieldDto:
+    "un champ inconnu est écarté de la liste (toDriftDetail) : jamais un code affiché (drift.test.ts, HRT-307)",
   ProtocolDto: "dit par portLabel (testé dans services.test.ts)",
   ScopeDto: "dit par portLabel (testé dans services.test.ts)",
   FicheCharsetDto:

@@ -15,6 +15,8 @@ import EnginePanel from "@/components/organisms/EnginePanel.vue";
 import GameSequenceDialog from "@/components/organisms/GameSequenceDialog.vue";
 import OperationDecisionDialog from "@/components/organisms/OperationDecisionDialog.vue";
 import OperationsStrip from "@/components/organisms/OperationsStrip.vue";
+import RecreateProgress from "@/components/organisms/RecreateProgress.vue";
+import RecreateServiceDialog from "@/components/organisms/RecreateServiceDialog.vue";
 import ServiceDetail from "@/components/organisms/ServiceDetail.vue";
 import ServiceLifecycleDialog from "@/components/organisms/ServiceLifecycleDialog.vue";
 import ServiceTable from "@/components/organisms/ServiceTable.vue";
@@ -23,6 +25,7 @@ import { useNow } from "@/composables/useNow";
 import { usePageData } from "@/composables/usePageData";
 import { useServiceDelete } from "@/composables/useServiceDelete";
 import { useServiceLifecycle } from "@/composables/useServiceLifecycle";
+import { useServiceRecreate } from "@/composables/useServiceRecreate";
 import { useServiceRights } from "@/composables/useServiceRights";
 import { deployDoor } from "@/deploy/availability";
 import { logUiError } from "@/errors/report";
@@ -31,6 +34,7 @@ import { getLinkBridge, type ServiceInfo } from "@/link";
 import { launchedBy } from "@/serviceOps/messages";
 import { countServices } from "@/services/counts";
 import { openedService } from "@/services/detail";
+import { type RecreateAvailability, recreateOf } from "@/services/drift";
 import { shortAge } from "@/services/format";
 import { type Controls, controlsOf } from "@/services/lifecycle";
 import { pilotLock } from "@/services/pilot";
@@ -319,6 +323,34 @@ const removal = useServiceDelete(
   () => server.value?.id ?? "",
   () => listServices.value,
 );
+/**
+ * « Recréer le service » (HRT-308, BR-EDIT-040) : la page tient le dialogue puis le suivi ; il se demande depuis le
+ * bandeau de la fiche, le menu de la ligne et le message de refus des réglages.
+ */
+const recreation = useServiceRecreate(
+  () => server.value?.id ?? "",
+  () => listServices.value,
+);
+function recreateFor(service: ServiceInfo): RecreateAvailability | null {
+  if (!server.value) return null;
+  const running = operations.forService(server.value.id, service.key) !== undefined;
+  return recreateOf({
+    service,
+    gate: rights.gate.value,
+    lock: pilotLock(service, running, server.value.username),
+    engineReady: engineReady.value,
+  });
+}
+/** Le dialogue ou le suivi se ferme : le focus revient au bouton d'origine, sinon au titre du détail. */
+async function closeRecreation(progress: boolean) {
+  if (progress) recreation.closeProgress();
+  else recreation.closeConfirm();
+  await nextTick();
+  const active = document.activeElement;
+  if (active === null || active === document.body) {
+    document.querySelector<HTMLElement>("[data-detail-title], [data-services-work]")?.focus();
+  }
+}
 /** Une action tient le service visé par la fenêtre de suppression ouverte (BR-DEL-021, BR-LIFE-022). */
 const removalLocked = computed(() => {
   const current = removal.current.value;
@@ -553,8 +585,10 @@ async function openDocs() {
                 :services="listServices"
                 :selected-key="selectedKey"
                 :controls-for="rights.canAct.value ? controlsFor : undefined"
+                :recreate-for="rights.canAct.value ? recreateFor : undefined"
                 @open="openDetail"
                 @gesture="lifecycle.request"
+                @recreate="recreation.request"
               />
               <EmptyState
                 v-else
@@ -595,6 +629,7 @@ async function openDocs() {
                 @decide="decide"
                 @gesture="lifecycle.request"
                 @delete="removal.request"
+                @recreate="recreation.request"
                 @add-server="goCatalogue"
               />
             </div>
@@ -667,6 +702,29 @@ async function openDocs() {
       :ended="removal.ended.value"
       :perform-cancel="removal.performCancel"
       @close="closeRemovalProgress"
+    />
+
+    <RecreateServiceDialog
+      v-if="server && recreation.target.value"
+      :open="recreation.phase.value === 'confirm'"
+      :server-id="server.id"
+      :service="recreation.target.value"
+      :current="recreation.current.value"
+      :read="recreation.read.value"
+      :game="recreation.game.value"
+      :self="server.username ?? null"
+      :perform="recreation.perform"
+      @close="closeRecreation(false)"
+      @retry="recreation.load"
+    />
+
+    <RecreateProgress
+      v-if="server && recreation.launch.value"
+      :open="recreation.phase.value === 'progress'"
+      :launch="recreation.launch.value"
+      :operation="recreation.operation.value"
+      :ended="recreation.ended.value"
+      @close="closeRecreation(true)"
     />
 
     <OperationDecisionDialog

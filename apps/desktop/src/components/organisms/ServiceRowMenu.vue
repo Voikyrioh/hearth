@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, ref, useId } from "vue";
 import HButton from "@/components/atoms/HButton.vue";
 import HIcon from "@/components/atoms/HIcon.vue";
 import { t } from "@/i18n";
+import type { RecreateAvailability } from "@/services/drift";
 import { type Controls, type Gesture, ICONS, LABEL_KEYS } from "@/services/lifecycle";
 
 // Le menu d'actions d'une ligne de la liste (HRT-65, BR-LIFE-003) : les mêmes gestes que le détail, pour les comptes
@@ -11,8 +12,14 @@ import { type Controls, type Gesture, ICONS, LABEL_KEYS } from "@/services/lifec
 // l'infobulle de la raison, et il n'ouvre rien. Choisir une entrée ouvre le même parcours que les boutons du détail.
 // Le menu est rendu dans `body` (la liste coupe ce qui la dépasse) et placé à la main sous le bouton, comme les
 // infobulles. Flèches, Début, Fin, Échap ; Tab le ferme.
-const props = defineProps<{ controls: Controls; name: string }>();
-const emit = defineEmits<{ pick: [gesture: Gesture] }>();
+// « Recréer le service » (HRT-307, BR-EDIT-040, BR-EDIT-045) s'ajoute en tête, seulement pour un service avec un écart ;
+// inactif, il reste visible avec sa raison écrite (`aria-disabled`) et n'ouvre rien.
+const props = defineProps<{
+  controls: Controls;
+  name: string;
+  recreate?: RecreateAvailability | null;
+}>();
+const emit = defineEmits<{ pick: [gesture: Gesture]; recreate: [] }>();
 
 /** Écart entre le bouton et le menu, et marge minimale avec le bord de la fenêtre (pixels CSS). */
 const GAP = 4;
@@ -87,6 +94,12 @@ function pick(gesture: Gesture) {
   emit("pick", gesture);
 }
 
+function pickRecreate() {
+  if (props.recreate?.disabled) return;
+  close(true);
+  emit("recreate");
+}
+
 function onMenuKeydown(event: KeyboardEvent) {
   const list = items();
   const index = list.indexOf(document.activeElement as HTMLElement);
@@ -148,6 +161,25 @@ onBeforeUnmount(() => listen(false));
         data-row-menu-list
         @keydown="onMenuKeydown"
       >
+        <li v-if="recreate" role="none">
+          <button
+            type="button"
+            role="menuitem"
+            class="rowmenu__item"
+            :aria-disabled="recreate.disabled ? 'true' : undefined"
+            :title="recreate.reason ?? undefined"
+            data-row-menu-item="recreate"
+            @click="pickRecreate"
+          >
+            <HIcon name="refresh" size="sm" />
+            <span class="rowmenu__text">
+              {{ t("drift.recreate") }}
+              <span v-if="recreate.disabled && recreate.reason" class="rowmenu__reason">
+                {{ recreate.reason }}
+              </span>
+            </span>
+          </button>
+        </li>
         <li v-for="gesture in controls.gestures" :key="gesture" role="none">
           <button
             type="button"
@@ -204,6 +236,22 @@ onBeforeUnmount(() => listen(false));
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.rowmenu__item[aria-disabled="true"] {
+  color: var(--tx-secondary);
+  cursor: not-allowed;
+}
+
+.rowmenu__text {
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+}
+
+.rowmenu__reason {
+  font-size: var(--fs-small);
+  white-space: normal;
 }
 
 .rowmenu__item:hover,

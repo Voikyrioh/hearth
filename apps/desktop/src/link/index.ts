@@ -23,6 +23,7 @@ export * from "./serviceBackups";
 export * from "./serviceDelete";
 export * from "./serviceLifecycle";
 export * from "./serviceOps";
+export * from "./serviceRecreate";
 export * from "./services";
 export {
   groupFingerprint,
@@ -45,6 +46,7 @@ export { SimulatedDevices } from "./simulated-devices";
 export { HOSTILE_LINES, SimulatedLogs } from "./simulated-logs";
 export { bareMachine, type Pinnable, SimulatedMachine, sampleMachine } from "./simulated-machine";
 export { SimulatedReauth } from "./simulated-reauth";
+export { SimulatedRecreates } from "./simulated-recreate";
 export { SimulatedSecurity } from "./simulated-security";
 export { SimulatedServiceOps } from "./simulated-service-ops";
 export { SimulatedServices } from "./simulated-services";

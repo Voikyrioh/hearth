@@ -10,6 +10,7 @@ import {
   type GameSettingsView,
   getLinkBridge,
   type SaveOutcome,
+  type SaveRefusal,
   type SaveSettingsRequest,
   type ServiceInfo,
 } from "@/link";
@@ -24,7 +25,13 @@ import {
   wipeEdits,
 } from "@/settings/edits";
 import type { Filter, Scope } from "@/settings/filter";
-import { isSaveRefusal, problemText, saveRefusalText, valueText } from "@/settings/messages";
+import {
+  driftRefusalText,
+  isSaveRefusal,
+  problemText,
+  saveRefusalText,
+  valueText,
+} from "@/settings/messages";
 import { modelsOf, proposedOf, type SettingModel } from "@/settings/model";
 import { useGameSettingsPendingStore } from "@/stores/gameSettingsPending";
 import { useToastsStore } from "@/stores/toasts";
@@ -127,6 +134,17 @@ export function useGameSettings(
   const otherRemoved = reactive(new Set<string>());
   const touched = reactive(new Set<string>());
   const submitted = ref(false);
+
+  /**
+   * Le dernier enregistrement refusé parce que le service diffère de sa description (HRT-309, BR-EDIT-042) : la saisie
+   * est GARDÉE (rien n'est relu ni effacé), le message reste dans la page tant que l'écart existe, puis disparaît de
+   * lui-même quand la liste dit qu'il n'y en a plus (« Recréer le service » a réussi, BR-EDIT-044) ; enregistrer de
+   * nouveau est à refaire par la personne.
+   */
+  const driftRefusal = ref<Extract<SaveRefusal, { kind: "service_drift" }> | null>(null);
+  const driftMessage = computed(() =>
+    driftRefusal.value && service().drift !== "none" ? driftRefusalText(driftRefusal.value) : null,
+  );
 
   function wipe(): void {
     wipeEdits(edits);
@@ -314,6 +332,11 @@ export function useGameSettings(
     }
     if (outcome.kind === "refused") {
       const refusal = outcome.refusal;
+      // Un écart avec la description : ni relecture ni effacement, la saisie reste telle quelle (BR-EDIT-042).
+      if (refusal.kind === "service_drift") {
+        driftRefusal.value = refusal;
+        return { kind: "refused", refusal };
+      }
       // Les réglages ont changé sous les yeux de la personne : on les relit, elle voit ce qui est vrai.
       if (
         refusal.kind === "conflict" ||
@@ -330,6 +353,7 @@ export function useGameSettings(
       }
       return { kind: "refused", refusal };
     }
+    driftRefusal.value = null;
     toasts.push({
       kind: "success",
       message: outcome.fileWritten ? t("gameSettings.saved") : t("gameSettings.savedNoChange"),
@@ -445,6 +469,7 @@ export function useGameSettings(
     saveImport,
     analyze,
     refusalText,
+    driftMessage,
     reload: load,
     discard: wipe,
     busy: action.busy,
