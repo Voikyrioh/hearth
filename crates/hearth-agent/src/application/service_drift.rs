@@ -14,7 +14,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
-use hearth_proto::api::service_spec::{DriftDetail, DriftView};
+use hearth_proto::api::service_spec::{
+    DriftDetail, DriftFieldView, DriftView, LimitPair as WirePair,
+};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
 
@@ -22,7 +24,7 @@ use super::ports::ServiceContainers;
 use super::service_ops::ServiceOps;
 use super::service_specs::ServiceSpecs;
 use super::services::{ServiceView, ServicesRegistry};
-use crate::domain::services::drift::{DriftReport, describe};
+use crate::domain::services::drift::{Drift, DriftField, DriftReport, LimitPair, describe};
 use crate::domain::services::image::ImageName;
 use crate::domain::services::key::{KeyKind, ServiceKey};
 use crate::domain::services::spec::{SpecBody, SpecMountKind, SpecProtocol, SpecRestart};
@@ -34,6 +36,52 @@ use crate::domain::services::update::observed_container;
 
 /// Le filet : un recalcul complet, au cas où un événement aurait été perdu.
 const CATCH_UP: Duration = Duration::from_secs(60);
+
+/// La forme du fil d'un écart. Le domaine ne connaît pas les types du fil : la conversion est ici.
+pub fn drift_view(drift: &Drift) -> DriftView {
+    match drift {
+        Drift::None => DriftView::None,
+        Drift::ModifiedOutside(_) => DriftView::ModifiedOutside,
+        Drift::ContainerMissing => DriftView::ContainerMissing,
+    }
+}
+
+/// Un champ en écart, sous sa forme du fil.
+pub fn field_view(field: DriftField) -> DriftFieldView {
+    match field {
+        DriftField::Memory => DriftFieldView::Memory,
+        DriftField::Cpu => DriftFieldView::Cpu,
+        DriftField::Ports => DriftFieldView::Ports,
+        DriftField::Image => DriftFieldView::Image,
+        DriftField::Mounts => DriftFieldView::Mounts,
+        DriftField::Restart => DriftFieldView::Restart,
+        DriftField::Labels => DriftFieldView::Identity,
+    }
+}
+
+fn pair<T: Copy>(pair: LimitPair<T>) -> WirePair<T> {
+    WirePair {
+        observed: pair.observed,
+        described: pair.described,
+    }
+}
+
+/// Le détail du fil. `None` quand il n'y a rien à détailler (aucun écart, conteneur absent).
+pub fn detail_of(report: &DriftReport) -> Option<DriftDetail> {
+    match report.drift {
+        Drift::ModifiedOutside(_) => Some(DriftDetail {
+            fields: report
+                .drift
+                .ordered_fields()
+                .into_iter()
+                .map(field_view)
+                .collect(),
+            memory: report.memory.map(pair),
+            cpu: report.cpu.map(pair),
+        }),
+        Drift::None | Drift::ContainerMissing => None,
+    }
+}
 
 /// Un écart connu : le nom et le détail du fil.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,10 +159,10 @@ pub fn entry_of(
             managed_prefix,
         )),
     );
-    let drift = report.drift.view();
+    let drift = drift_view(&report.drift);
     (drift != DriftView::None).then(|| DriftEntry {
         drift,
-        detail: report.detail(),
+        detail: detail_of(&report),
     })
 }
 
@@ -264,17 +312,26 @@ impl DriftWatcher {
                 return;
             }
         };
-        let real: HashSet<ServiceKey> = self
-            .registry
-            .snapshot()
-            .services
-            .into_iter()
-            .filter(|view| !view.absent)
-            .map(|view| view.key)
-            .collect();
+        let mut real: HashSet<ServiceKey> = HashSet::new();
+        let mut shown: HashMap<ServiceKey, Observation> = HashMap::new();
+        for view in self.registry.snapshot().services {
+            if view.absent {
+                shown.insert(view.key, view.observation);
+            } else {
+                real.insert(view.key);
+            }
+        }
         let mut absent = HashMap::new();
         for key in keys {
-            if real.contains(&key) || self.ops.with_index(|ops| ops.busy(&key).is_some()) {
+            if real.contains(&key) {
+                continue;
+            }
+            // Pendant une opération (la recréation d'un conteneur absent, par exemple) la ligne déjà montrée
+            // reste telle quelle : la retirer la ferait disparaître de la liste le temps de l'opération.
+            if self.ops.with_index(|ops| ops.busy(&key).is_some()) {
+                if let Some(observation) = shown.remove(&key) {
+                    absent.insert(key, observation);
+                }
                 continue;
             }
             match self.specs.current(&key).await {
@@ -306,19 +363,21 @@ impl DriftWatcher {
     pub async fn run(self: Arc<Self>) {
         let (mut changes, _) = self.registry.subscribe();
         let mut specs = self.specs.subscribe();
+        let mut ops = self.ops.subscribe();
         let mut tick = tokio::time::interval(CATCH_UP);
         self.refresh_all().await;
         loop {
             tokio::select! {
                 change = changes.recv() => match change {
                     Ok(change) => {
-                        let hearth = change
-                            .upserts
+                        // Les lignes sans conteneur ne changent qu'au retrait d'un service Hearth, au
+                        // changement de moteur (la liste redevient fraîche) ou à une description
+                        // (l'autre branche) : pas à chaque mise à jour d'une ligne.
+                        let removed = change
+                            .removed
                             .iter()
-                            .map(|view| &view.key)
-                            .chain(change.removed.iter())
                             .any(|key| key.kind() == KeyKind::Hearth);
-                        if hearth || change.engine.is_some() {
+                        if removed || change.engine.is_some() {
                             self.sync_phantoms().await;
                         }
                         for view in &change.upserts {
@@ -333,6 +392,17 @@ impl DriftWatcher {
                 },
                 key = specs.recv() => match key {
                     Ok(key) => self.refresh_key(&key).await,
+                    Err(RecvError::Lagged(_)) => self.refresh_all().await,
+                    Err(RecvError::Closed) => return,
+                },
+                // La fin d'une opération (réussie ou non) rend la main : la ligne et l'écart se recalculent
+                // tout de suite, sans attendre le filet.
+                op = ops.recv() => match op {
+                    Ok(op) => {
+                        if op.record.status.is_terminal() {
+                            self.refresh_key(&op.record.service).await;
+                        }
+                    }
                     Err(RecvError::Lagged(_)) => self.refresh_all().await,
                     Err(RecvError::Closed) => return,
                 },
@@ -497,5 +567,58 @@ mod tests {
         assert!(index.set(&key, None));
         assert!(!index.set(&key, None));
         assert!(index.get(&key).is_none());
+    }
+
+    #[test]
+    fn the_wire_detail_keeps_the_display_order_and_both_values() {
+        let report = DriftReport {
+            drift: Drift::ModifiedOutside(vec![
+                DriftField::Labels,
+                DriftField::Image,
+                DriftField::Cpu,
+                DriftField::Memory,
+            ]),
+            memory: Some(crate::domain::services::drift::LimitPair {
+                observed: Some(16 << 30),
+                described: Some(12 << 30),
+            }),
+            cpu: None,
+        };
+        let detail = detail_of(&report).expect("détail");
+        assert_eq!(
+            detail.fields,
+            vec![
+                DriftFieldView::Memory,
+                DriftFieldView::Cpu,
+                DriftFieldView::Image,
+                DriftFieldView::Identity
+            ]
+        );
+        assert_eq!(
+            detail.memory,
+            Some(LimitPair {
+                observed: Some(16 << 30),
+                described: Some(12 << 30)
+            })
+        );
+        assert!(detail.cpu.is_none());
+        assert_eq!(drift_view(&report.drift), DriftView::ModifiedOutside);
+    }
+
+    #[test]
+    fn nothing_to_detail_without_a_drift_or_with_a_missing_container() {
+        for drift in [Drift::None, Drift::ContainerMissing] {
+            let report = DriftReport {
+                drift: drift.clone(),
+                memory: None,
+                cpu: None,
+            };
+            assert!(detail_of(&report).is_none());
+        }
+        assert_eq!(drift_view(&Drift::None), DriftView::None);
+        assert_eq!(
+            drift_view(&Drift::ContainerMissing),
+            DriftView::ContainerMissing
+        );
     }
 }

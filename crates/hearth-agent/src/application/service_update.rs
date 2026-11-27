@@ -495,8 +495,8 @@ impl ServiceUpdates {
     pub async fn view(&self, key: &ServiceKey) -> Result<ServiceSpecView, UpdateFailed> {
         let subject = self.subject(key).await?;
         let report = self.drift_report_of(key, &subject);
-        let drift = report.drift.view();
-        let drift_detail = report.detail();
+        let drift = super::service_drift::drift_view(&report.drift);
+        let drift_detail = super::service_drift::detail_of(&report);
         let mut env: Vec<EnvNameView> = subject
             .secrets
             .env

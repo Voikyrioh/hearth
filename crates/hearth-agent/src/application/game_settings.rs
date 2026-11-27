@@ -1504,6 +1504,9 @@ impl GameSettings {
             // FIX:01M8EXWMF4M2PVBT4FDC3Y2GM2 Un écart avec la description est dit comme tel, jamais « les réglages ont changé » ;
             // dans une demande mixte (fichier déjà écrit) c'est « fichier enregistré, conteneur non ».
             UpdateError::Drift(report) => SettingsError::ServiceDrift(report),
+            // Défensif, inatteignable depuis `update_wanted` : un réglage de jeu (`Wanted::Game`) voit tout écart refusé
+            // plus tôt sous `UpdateError::Drift`; `Conflict { outside: true }` ne naît que d'une modification de
+            // description (`Wanted::Spec`). Gardé pour qu'un futur chemin ne dise jamais « les réglages ont changé ».
             UpdateError::Conflict { outside: true, .. } => {
                 SettingsError::ServiceDrift(DriftReport {
                     drift: Drift::ModifiedOutside(Vec::new()),

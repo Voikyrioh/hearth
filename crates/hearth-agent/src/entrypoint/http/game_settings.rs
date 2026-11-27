@@ -84,7 +84,7 @@ fn settings_error(error: SettingsError) -> ApiError {
         )),
         SettingsError::ServiceDrift(report) => {
             let missing = matches!(report.drift, Drift::ContainerMissing);
-            let detail = report.detail();
+            let detail = crate::application::service_drift::detail_of(&report);
             ApiError(ErrorBody::with_details(
                 ErrorCode::ServiceDrift,
                 if missing {
@@ -93,7 +93,7 @@ fn settings_error(error: SettingsError) -> ApiError {
                     "Ce service a été modifié hors de Hearth. Recréez-le, puis recommencez."
                 },
                 serde_json::json!({
-                    "drift": report.drift.view(),
+                    "drift": crate::application::service_drift::drift_view(&report.drift),
                     "fields": detail.as_ref().map(|detail| detail.fields.clone()),
                     "memory": detail.as_ref().and_then(|detail| detail.memory),
                     "cpu": detail.as_ref().and_then(|detail| detail.cpu),

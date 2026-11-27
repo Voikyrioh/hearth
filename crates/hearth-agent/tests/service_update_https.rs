@@ -1226,3 +1226,63 @@ async fn a_service_without_container_stays_listed_as_container_missing_until_it_
     );
     assert!(b.published(&service.key).is_some());
 }
+
+// Revue Stephen S1 : « Recréer » un conteneur absent ne fait pas disparaître la ligne de la liste le temps de
+// l'opération (la ligne montrée reste, la fin de l'opération la remplace par celle du vrai conteneur).
+#[tokio::test]
+async fn the_missing_line_stays_listed_while_its_container_is_being_recreated() {
+    let b = bench().await;
+    let service = b.deploy("web", 18_131).await;
+    b.engine.remove(&service.container);
+    b.resync().await;
+    b.row_with_drift(&service.key, Some(DriftView::ContainerMissing))
+        .await;
+    b.engine.delay_create_reply(Duration::from_millis(400));
+    let operation_id = b
+        .accepted(
+            &service.key,
+            json!({ "base_rev": 1, "seen_drift": "container_missing" }),
+        )
+        .await;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_millis(350) {
+        assert!(
+            b.row(&service.key).await.is_some(),
+            "la ligne a disparu de la liste pendant la recréation"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let operation = b.finished(&operation_id).await;
+    assert_eq!(
+        operation.status,
+        OperationStatus::Succeeded,
+        "{operation:?}"
+    );
+    b.resync().await;
+    b.row_with_drift(&service.key, None).await;
+}
+
+// Revue Stephen S6 et S11 : une ligne « Conteneur absent » n'est republiée que si son résultat change ; recalculer
+// (relire la liste du moteur, filet) ne produit aucun lot de plus pour cette clé.
+#[tokio::test]
+async fn an_unchanged_missing_line_is_not_republished_by_a_recompute() {
+    let b = bench().await;
+    let service = b.deploy("web", 18_132).await;
+    b.engine.remove(&service.container);
+    b.resync().await;
+    b.row_with_drift(&service.key, Some(DriftView::ContainerMissing))
+        .await;
+    // Laisser les lots de la mise en place se vider, puis ne regarder que ce que les relectures ajoutent.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let key = ServiceKey::parse(&service.key).unwrap();
+    let (mut changes, _) = b.agent.services().subscribe();
+    b.resync().await;
+    b.resync().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    while let Ok(change) = changes.try_recv() {
+        assert!(
+            change.upserts.iter().all(|view| view.key != key),
+            "la ligne inchangée a été republiée : {change:?}"
+        );
+    }
+}

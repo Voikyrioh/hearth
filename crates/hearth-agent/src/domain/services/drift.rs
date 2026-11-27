@@ -7,8 +7,6 @@
 
 use std::collections::BTreeSet;
 
-use hearth_proto::api::service_spec::{DriftDetail, DriftFieldView, DriftView, LimitPair};
-
 use super::spec::{SpecBody, SpecMount, SpecMountKind, SpecPort, SpecRestart};
 
 /// Ce que le moteur dit du conteneur, ramené aux seuls réglages que la description pose. Fabriqué par
@@ -30,7 +28,7 @@ pub struct ObservedContainer {
     pub memory_bytes: Option<u64>,
 }
 
-/// Ce qui diffère. Liste fermée, pour les tests et le journal ; le fil n'en garde que [`DriftView`].
+/// Ce qui diffère. Liste fermée, pour les tests et le journal ; la conversion vers le fil est faite hors du domaine (`application::service_drift`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DriftField {
     /// Le conteneur ne porte pas l'étiquette de cette révision, ou son code est faux.
@@ -50,20 +48,16 @@ pub enum Drift {
     ContainerMissing,
 }
 
-impl Drift {
-    /// La forme du fil.
-    pub fn view(&self) -> DriftView {
-        match self {
-            Self::None => DriftView::None,
-            Self::ModifiedOutside(_) => DriftView::ModifiedOutside,
-            Self::ContainerMissing => DriftView::ContainerMissing,
-        }
-    }
-}
-
 /// Le rapport complet d'un rapprochement : l'écart, et, pour la mémoire et le processeur seulement, la
 /// valeur observée et la valeur décrite (HRT-304, BR-EDIT-039). Source unique de [`compare`], de la liste
 /// et de la fiche : jamais deux calculs qui divergent.
+/// La valeur observée et la valeur décrite d'une limite. `None` : pas de limite de ce côté.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LimitPair<T> {
+    pub observed: Option<T>,
+    pub described: Option<T>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DriftReport {
     pub drift: Drift,
@@ -87,44 +81,18 @@ impl DriftField {
             Self::Labels => 6,
         }
     }
-
-    pub fn view(self) -> DriftFieldView {
-        match self {
-            Self::Memory => DriftFieldView::Memory,
-            Self::Cpu => DriftFieldView::Cpu,
-            Self::Ports => DriftFieldView::Ports,
-            Self::Image => DriftFieldView::Image,
-            Self::Mounts => DriftFieldView::Mounts,
-            Self::Restart => DriftFieldView::Restart,
-            Self::Labels => DriftFieldView::Identity,
-        }
-    }
 }
 
 impl Drift {
-    /// Les champs en écart, dans l'ordre du fil (BR-EDIT-039).
-    pub fn wire_fields(&self) -> Vec<DriftFieldView> {
+    /// Les champs en écart, dans l'ordre d'affichage (BR-EDIT-039).
+    pub fn ordered_fields(&self) -> Vec<DriftField> {
         match self {
             Self::ModifiedOutside(fields) => {
                 let mut sorted = fields.clone();
                 sorted.sort_by_key(|field| field.wire_rank());
-                sorted.into_iter().map(DriftField::view).collect()
+                sorted
             }
             Self::None | Self::ContainerMissing => Vec::new(),
-        }
-    }
-}
-
-impl DriftReport {
-    /// Le détail du fil. `None` quand il n'y a rien à détailler (aucun écart, conteneur absent).
-    pub fn detail(&self) -> Option<DriftDetail> {
-        match self.drift {
-            Drift::ModifiedOutside(_) => Some(DriftDetail {
-                fields: self.drift.wire_fields(),
-                memory: self.memory,
-                cpu: self.cpu,
-            }),
-            Drift::None | Drift::ContainerMissing => None,
         }
     }
 }
@@ -274,7 +242,6 @@ mod tests {
     fn no_container_is_reported_as_missing_and_nothing_else() {
         let drift = compare(1, &wanted(), None);
         assert_eq!(drift, Drift::ContainerMissing);
-        assert_eq!(drift.view(), DriftView::ContainerMissing);
     }
 
     #[test]
@@ -301,7 +268,6 @@ mod tests {
             change(&mut observed);
             let drift = compare(3, &spec, Some(&observed));
             assert_eq!(drift, Drift::ModifiedOutside(vec![field]), "{field:?}");
-            assert_eq!(drift.view(), DriftView::ModifiedOutside);
         }
         let mut cpu = observed_like(&spec, 3);
         cpu.cpu_millis = Some(1000);
@@ -340,7 +306,7 @@ mod tests {
     }
 
     #[test]
-    fn describe_gives_both_values_of_a_memory_difference_and_the_wire_order() {
+    fn describe_gives_both_values_of_a_memory_difference_and_the_display_order() {
         let spec = wanted();
         let mut observed = observed_like(&spec, 3);
         observed.memory_bytes = Some(16 << 30);
@@ -348,25 +314,24 @@ mod tests {
         observed.image_tag = "x".into();
         observed.label_rev = Some(1);
         let report = describe(3, &spec, Some(&observed));
-        let detail = report.detail().expect("détail");
         assert_eq!(
-            detail.fields,
+            report.drift.ordered_fields(),
             vec![
-                DriftFieldView::Memory,
-                DriftFieldView::Cpu,
-                DriftFieldView::Image,
-                DriftFieldView::Identity
+                DriftField::Memory,
+                DriftField::Cpu,
+                DriftField::Image,
+                DriftField::Labels
             ]
         );
         assert_eq!(
-            detail.memory,
+            report.memory,
             Some(LimitPair {
                 observed: Some(16 << 30),
                 described: Some(1 << 30)
             })
         );
         assert_eq!(
-            detail.cpu,
+            report.cpu,
             Some(LimitPair {
                 observed: None,
                 described: Some(500)
@@ -375,20 +340,20 @@ mod tests {
     }
 
     #[test]
-    fn describe_has_no_pair_when_the_field_does_not_differ_and_none_for_other_shapes() {
+    fn describe_has_no_pair_when_the_field_does_not_differ_and_no_field_for_other_shapes() {
         let spec = wanted();
         let mut observed = observed_like(&spec, 3);
         observed.restart = SpecRestart::Always;
         let report = describe(3, &spec, Some(&observed));
-        let detail = report.detail().expect("détail");
-        assert_eq!(detail.fields, vec![DriftFieldView::Restart]);
-        assert!(detail.memory.is_none() && detail.cpu.is_none());
+        assert_eq!(report.drift.ordered_fields(), vec![DriftField::Restart]);
+        assert!(report.memory.is_none() && report.cpu.is_none());
         assert!(
             describe(3, &spec, Some(&observed_like(&spec, 3)))
-                .detail()
-                .is_none()
+                .drift
+                .ordered_fields()
+                .is_empty()
         );
-        assert!(describe(3, &spec, None).detail().is_none());
+        assert!(describe(3, &spec, None).drift.ordered_fields().is_empty());
     }
 
     #[test]
