@@ -306,3 +306,79 @@ fn the_fiche_exposes_no_player_identity_and_no_curseforge_key() {
         "le dépôt d'un pack et celui de fichiers .jar"
     );
 }
+
+// FIX:01M8KWQ4F841GC0XCAM7HX7R5C (BR-FICHE-067) : l'image suit la version du jeu, par variante.
+fn image_for(variant: &'static str, version: &'static str) -> (String, Option<String>) {
+    let draft = Ask::new()
+        .variant(variant)
+        .answer("version", version)
+        .translate(&minecraft())
+        .expect("traduite");
+    (draft.image_tag, draft.image_digest)
+}
+
+#[test]
+fn forge_1_12_2_runs_on_java_8_and_the_image_is_pinned_by_digest() {
+    let (tag, digest) = image_for("forge", "1.12.2");
+    assert_eq!(tag, "java8");
+    assert!(digest.is_some_and(|d| d.starts_with("sha256:")));
+}
+
+#[test]
+fn the_java_of_the_image_follows_the_game_version_at_each_boundary() {
+    for (version, java) in [
+        ("1.16.5", "java8"),
+        ("1.17", "java17"),
+        ("1.18", "java17"),
+        ("1.20.4", "java17"),
+        ("1.20.5", "java21"),
+        ("1.21.4", "java21"),
+    ] {
+        assert_eq!(image_for("forge", version).0, java, "forge {version}");
+        assert_eq!(image_for("paper", version).0, java, "paper {version}");
+    }
+}
+
+#[test]
+fn an_unreadable_or_newer_version_keeps_the_variant_default_tag() {
+    for version in ["LATEST", "24w14a", "1.20.1-pre1", "26.3", "1.22"] {
+        assert_eq!(image_for("forge", version).0, "java17", "forge {version}");
+        assert_eq!(
+            image_for("vanilla", version).0,
+            "java25",
+            "vanilla {version}"
+        );
+    }
+}
+
+#[test]
+fn variants_without_the_ladder_keep_their_own_tag() {
+    assert_eq!(image_for("fabric", "1.12.2").0, "java17");
+    assert_eq!(image_for("neoforge", "1.12.2").0, "java21");
+}
+
+fn load_with(from: &str, to: &str) -> Result<Fiche, super::FicheRefusee> {
+    let text = include_str!("../../../catalog/minecraft/fiche.toml");
+    assert!(text.contains(from), "{from}");
+    super::load(
+        super::Origin::Embedded,
+        text.replacen(from, to, 1).as_bytes(),
+        include_bytes!("../../../catalog/minecraft/settings.toml"),
+    )
+}
+
+#[test]
+fn a_ladder_with_a_wrong_step_is_refused_by_the_loader() {
+    // Marches désordonnées, version illisible, empreinte invalide, étiquette `latest`.
+    assert!(load_with("up_to = \"1.20.4\"", "up_to = \"1.10\"").is_err());
+    assert!(load_with("up_to = \"1.20.4\"", "up_to = \"LATEST\"").is_err());
+    assert!(load_with("tag = \"java8\"", "tag = \"latest\"").is_err());
+    assert!(load_with("sha256:0c2235", "sha256:zz2235").is_err());
+    assert!(
+        load_with(
+            "[image_by_game_version]\nenv = \"VERSION\"",
+            "[image_by_game_version]\nenv = \"VERSION\""
+        )
+        .is_ok()
+    );
+}

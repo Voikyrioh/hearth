@@ -13,6 +13,7 @@
 //! - `settings_state` : état des réglages, validation d'un changement, effet déduit du canal, écart ;
 //! - `readiness` : le signe « prêt » (sous-chaîne littérale) et les phases d'un serveur de jeu ;
 //! - `stop_plan` : séquence d'arrêt bornée, un élément `untested` n'est jamais exécuté ;
+//! - `image_ladder` : l'étiquette de l'image d'un jeu selon la version du jeu (BR-FICHE-067) ;
 //! - `translate` : fiche, variante, réponses, secrets, contrats donnent un `ServiceSpecDraft` ;
 //! - `embedded` : les fiches embarquées par `build.rs`.
 
@@ -29,6 +30,7 @@ pub mod stop_plan;
 pub mod translate;
 
 pub use loading::error::{FicheRefusee, Fichier, Motif};
+pub use loading::image_ladder;
 pub use loading::loader::{Origin, load};
 pub use loading::model::Fiche;
 

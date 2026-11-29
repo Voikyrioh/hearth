@@ -508,20 +508,43 @@ pub fn translate(fiche: &Fiche, request: &Request<'_>) -> Result<ServiceSpecDraf
         }
     }
 
+    // FIX:01M8KWQ4F841GC0XCAM7HX7R5C : l'image suit la version du jeu (Java 8 pour Forge 1.12.2) ; version illisible
+    // (`LATEST`, instantané) ou au-delà de l'échelle : l'étiquette de la variante ou de la fiche (la plus récente).
+    // (docs/bugs/FIX-01M8KWQ4F841GC0XCAM7HX7R5C.md, BR-FICHE-067)
+    let chosen = variant.and_then(|id| file.variant.iter().find(|v| v.id == id));
+    let by_version = file
+        .image_by_game_version
+        .as_ref()
+        .filter(|_| chosen.is_some_and(|v| v.image_by_game_version))
+        .and_then(|ladder| {
+            let version = env.iter().find(|e| e.name == ladder.env)?;
+            super::image_ladder::step_for(&ladder.step, version.value.expose())
+        });
+    let image_tag = by_version.map_or_else(
+        || {
+            chosen
+                .and_then(|v| v.image_tag.clone())
+                .unwrap_or_else(|| file.image.tag.clone())
+        },
+        |step| step.tag.clone(),
+    );
+    let image_digest = by_version.map_or_else(
+        || {
+            chosen
+                .and_then(|v| v.image_digest.clone())
+                .or_else(|| file.image.digest.clone())
+        },
+        |step| Some(step.digest.clone()),
+    );
+
     Ok(ServiceSpecDraft {
         fiche_id: file.id.clone(),
         fiche_version: file.version,
         fiche_digest: fiche.digest_hex(),
         variant: variant.map(str::to_owned),
         image_repository: file.image.repository.clone(),
-        image_tag: variant
-            .and_then(|id| file.variant.iter().find(|v| v.id == id))
-            .and_then(|v| v.image_tag.clone())
-            .unwrap_or_else(|| file.image.tag.clone()),
-        image_digest: variant
-            .and_then(|id| file.variant.iter().find(|v| v.id == id))
-            .and_then(|v| v.image_digest.clone())
-            .or_else(|| file.image.digest.clone()),
+        image_tag,
+        image_digest,
         game_updates: file.image.game_updates,
         owner_uid: file.owner.uid,
         owner_gid: file.owner.gid,

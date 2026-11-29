@@ -6,6 +6,7 @@
 
 pub mod error;
 pub mod ids_lock;
+pub mod image_ladder;
 pub mod invariants;
 pub mod limits;
 pub mod loader;

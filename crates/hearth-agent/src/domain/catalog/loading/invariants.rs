@@ -467,6 +467,7 @@ pub fn check_fiche_file(file: &FicheFile) -> Result<(), FicheRefusee> {
     check_identity(file)?;
     check_image(file)?;
     check_variants(file)?;
+    check_image_ladder(file)?;
     check_folders(file)?;
     check_mods(file)?;
     check_no_curseforge(file)?;
@@ -623,6 +624,67 @@ fn check_image(file: &FicheFile) -> Result<(), FicheRefusee> {
     }
     if file.status == Status::Published && image.digest.is_none() {
         return Err(refuse(f, "image.digest", Motif::PublieeSansEmpreinte));
+    }
+    Ok(())
+}
+
+/// L'échelle d'images selon la version du jeu : marches lisibles, strictement croissantes, étiquette précise et
+/// empreinte valide ; une variante qui la demande en suppose une.
+fn check_image_ladder(file: &FicheFile) -> Result<(), FicheRefusee> {
+    let f = Fichier::Fiche;
+    let wanted = file.variant.iter().any(|v| v.image_by_game_version);
+    let Some(ladder) = &file.image_by_game_version else {
+        if wanted {
+            return Err(refuse(
+                f,
+                "variant.image_by_game_version",
+                Motif::ChampManquant {
+                    champ: "image_by_game_version".into(),
+                },
+            ));
+        }
+        return Ok(());
+    };
+    if !env_name_ok(&ladder.env) || ladder.step.is_empty() {
+        return Err(refuse(
+            f,
+            "image_by_game_version",
+            Motif::ChampIncoherent {
+                champ: "env".into(),
+                avec: "step".into(),
+            },
+        ));
+    }
+    let mut last: Option<Vec<u32>> = None;
+    for (i, step) in ladder.step.iter().enumerate() {
+        let at = format!("image_by_game_version.step[{i}]");
+        let Some(up_to) = super::image_ladder::parse_version(&step.up_to) else {
+            return Err(refuse(
+                f,
+                format!("{at}.up_to"),
+                Motif::ChampIncoherent {
+                    champ: "up_to".into(),
+                    avec: "version du jeu".into(),
+                },
+            ));
+        };
+        if let Some(before) = &last
+            && before.as_slice() >= up_to.as_slice()
+        {
+            return Err(refuse(
+                f,
+                format!("{at}.up_to"),
+                Motif::ChampIncoherent {
+                    champ: "up_to".into(),
+                    avec: "ordre croissant".into(),
+                },
+            ));
+        }
+        last = Some(up_to);
+        tag_ok(&step.tag).map_err(|m| refuse(f, format!("{at}.tag"), m))?;
+        if !digest_ok(&step.digest) {
+            return Err(refuse(f, format!("{at}.digest"), Motif::EmpreinteInvalide));
+        }
     }
     Ok(())
 }
