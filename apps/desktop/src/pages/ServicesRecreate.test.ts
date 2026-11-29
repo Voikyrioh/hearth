@@ -1,6 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SimulatedLinkBridge } from "@/link";
+import type { PlayersView, SimulatedLinkBridge } from "@/link";
 import Services from "@/pages/Services.vue";
 import { useServersStore } from "@/stores/servers";
 import { useServiceOpsStore } from "@/stores/serviceOps";
@@ -59,6 +59,14 @@ async function open(setup?: (bridge: SimulatedLinkBridge) => void, select = "h_w
       driftDetail: { fields: ["ports", "mounts", "restart", "identity"], memory: null, cpu: null },
     },
     { key: "h_ok", name: "propre", origin: "hearth" },
+    {
+      key: "h_img",
+      name: "monde",
+      origin: "hearth",
+      graceS: 30,
+      drift: "modified_outside",
+      driftDetail: { fields: ["image", "mounts"], memory: null, cpu: null },
+    },
     {
       key: "e_old",
       name: "ancien",
@@ -376,6 +384,112 @@ describe("le dialogue « Recréer {nom} ? » (BR-EDIT-041, BR-EDIT-045)", () => 
     await flushPromises();
     expect(bridge.recreates.received).toEqual([]);
     expect(toasts()).toEqual([]);
+    wrapper.unmount();
+  });
+});
+
+describe("arbitrages du 29/11 (HRT-308)", () => {
+  const MINECRAFT = {
+    name: "Minecraft",
+    stop: { graceSeconds: 30, worldSaved: "by_sequence", sequenceTested: false, consoleSave: true },
+  } as const;
+  const twoPlayers: PlayersView = {
+    state: "ok",
+    online: 2,
+    max: 20,
+    names: ["Alice_42", "Bram"],
+    hiddenNames: 0,
+    moreNames: 0,
+    readAt: "2026-11-29T20:45:12Z",
+  };
+
+  it("nomme les joueurs connectés quand la fiche enregistre le monde", async () => {
+    const { wrapper } = await open((bridge) => {
+      bridge.games.register("forge", "h_web", MINECRAFT);
+      bridge.console.seedPlayers("forge", "h_web", { ...twoPlayers });
+    });
+    await openDialog(wrapper);
+    expect(dialogText()).toContain(
+      "Les joueurs connectés seront déconnectés (Alice_42, Bram). Le monde est enregistré avant l'arrêt.",
+    );
+    wrapper.unmount();
+  });
+
+  it("au-delà de cinq pseudos : « et {n} autres », les cachés comptent", async () => {
+    const { wrapper } = await open((bridge) => {
+      bridge.games.register("forge", "h_web", MINECRAFT);
+      bridge.console.seedPlayers("forge", "h_web", {
+        ...twoPlayers,
+        online: 9,
+        names: ["a1", "b2", "c3", "d4", "e5", "f6"],
+        hiddenNames: 2,
+        moreNames: 0,
+      });
+    });
+    await openDialog(wrapper);
+    expect(dialogText()).toContain("(a1, b2, c3, d4, e5 et 3 autres)");
+    wrapper.unmount();
+  });
+
+  it("sans liste lue (aucune console ou lecture en échec), la phrase reste sans noms", async () => {
+    const { wrapper } = await open((bridge) => {
+      bridge.games.register("forge", "h_web", MINECRAFT);
+    });
+    await openDialog(wrapper);
+    expect(dialogText()).toContain(
+      "Les joueurs connectés seront déconnectés. Le monde est enregistré avant l'arrêt.",
+    );
+    wrapper.unmount();
+  });
+
+  it("écart sur l'image : avertissement et sauvegarde proposée, qui ouvre l'onglet Sauvegardes sans rien envoyer", async () => {
+    const { wrapper, bridge } = await open(undefined, "h_img");
+    await openDialog(wrapper);
+    expect(dialogText()).toContain("souvent une version plus ancienne que celle qui tourne");
+    expect(dialogText()).toContain("peut devenir illisible");
+    const button = document.querySelector<HTMLButtonElement>("[data-recreate-backup]");
+    expect(button?.textContent?.trim()).toBe("Faire une sauvegarde d'abord");
+    button?.click();
+    await flushPromises();
+    expect(document.querySelector("dialog[open] [data-recreate-backup]")).toBeNull();
+    expect(bridge.recreates.received).toEqual([]);
+    expect(wrapper.find('[role="tabpanel"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("sans écart d'image : ni avertissement ni proposition de sauvegarde", async () => {
+    const { wrapper } = await open();
+    await openDialog(wrapper);
+    expect(dialogText()).not.toContain("peut devenir illisible");
+    expect(document.querySelector("[data-recreate-backup]")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("écart sur les dossiers : une ligne propre à la place de « dossiers gardés »", async () => {
+    const { wrapper } = await open(undefined, "h_img");
+    await openDialog(wrapper);
+    const text = dialogText();
+    expect(text).toContain("Gardés : le nom du service et ses sauvegardes.");
+    expect(text).not.toContain("ses dossiers de données et leur contenu");
+    expect(text).toContain(
+      "ce qui a été écrit à l'autre endroit reste sur le disque du serveur, mais le service ne le verra plus",
+    );
+    wrapper.unmount();
+  });
+
+  it("sans écart de dossiers : la promesse générique est gardée", async () => {
+    const { wrapper } = await open();
+    await openDialog(wrapper);
+    expect(dialogText()).toContain("Gardés : le nom du service, ses dossiers de données");
+    expect(document.querySelector("[data-recreate-mounts]")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("conteneur absent : pas de ligne « Perdus »", async () => {
+    const { wrapper } = await open(undefined, "h_gone");
+    await openDialog(wrapper);
+    expect(dialogText()).not.toContain("Perdus");
+    expect(dialogText()).toContain("Gardés : le nom du service, ses dossiers de données");
     wrapper.unmount();
   });
 });

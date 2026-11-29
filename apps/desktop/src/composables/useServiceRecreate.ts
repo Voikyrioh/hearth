@@ -10,6 +10,7 @@ import {
   failureOf,
   type GameView,
   getLinkBridge,
+  type PlayersView,
   type ServiceInfo,
   type ServiceOperation,
 } from "@/link";
@@ -72,6 +73,8 @@ export function useServiceRecreate(
   const read = ref<DriftState>({ kind: "loading" });
   /** Ce que l'agent dit du jeu (joueurs et monde) ; `null` : pas un serveur de jeu, ou pas lu. */
   const game = ref<GameView | null>(null);
+  /** Les joueurs connectés au moment de l'ouverture (une lecture, jamais relue) ; `null` : pas lus, la phrase est dite sans noms. */
+  const players = ref<PlayersView | null>(null);
   const launch = ref<RecreateLaunch | null>(null);
   const ended = ref<ServiceOperation | null>(null);
   let reading = 0;
@@ -92,12 +95,26 @@ export function useServiceRecreate(
     }
   }
 
+  async function loadPlayers(service: ServiceInfo, mine: number): Promise<void> {
+    if (service.state !== "running" && service.state !== "restart_loop") return;
+    try {
+      const outcome = await getLinkBridge().readPlayers(serverId(), service.key);
+      if (mine !== reading) return;
+      players.value = outcome.kind === "ready" ? outcome.view : null;
+    } catch (error) {
+      if (mine !== reading) return;
+      players.value = null;
+      if (!failureOf(error)) logUiError(error, "serviceRecreate:players");
+    }
+  }
+
   async function load(): Promise<void> {
     const service = target.value;
     if (!service) return;
     const mine = ++reading;
     read.value = { kind: "loading" };
     void loadGame(service, mine);
+    void loadPlayers(service, mine);
     try {
       const outcome = await getLinkBridge().readServiceDrift(serverId(), service.key);
       if (mine !== reading) return;
@@ -131,6 +148,7 @@ export function useServiceRecreate(
     launch.value = null;
     ended.value = null;
     game.value = null;
+    players.value = null;
     phase.value = "confirm";
     void load();
   }
@@ -244,6 +262,7 @@ export function useServiceRecreate(
     phase,
     read,
     game,
+    players,
     launch,
     ended,
     current,

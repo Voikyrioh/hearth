@@ -18,6 +18,8 @@ type Sim = {
     succeed(serverId: string, opId: string): void;
     received: Array<Record<string, unknown>>;
   };
+  games: { register(serverId: string, key: string, view: Record<string, unknown>): void };
+  console: { seedPlayers(serverId: string, key: string, view: Record<string, unknown>): void };
   setServiceRightOnServer(serverId: string, account: string, granted: boolean): void;
 };
 
@@ -61,9 +63,49 @@ async function open(
           drift: "container_missing",
         },
         { key: "h_propre", name: "propre", origin: "hearth" },
+        {
+          key: "h_jeu",
+          name: "jeu",
+          origin: "hearth",
+          graceS: 30,
+          drift: "modified_outside",
+          driftDetail: {
+            fields: ["memory"],
+            memory: { observed: 16 * (gib as number), described: 12 * (gib as number) },
+            cpu: null,
+          },
+        },
+        {
+          key: "h_monde",
+          name: "monde",
+          origin: "hearth",
+          graceS: 30,
+          drift: "modified_outside",
+          driftDetail: { fields: ["image", "mounts"], memory: null, cpu: null },
+        },
       ]),
     GIB,
   );
+  await sim(page, (s) => {
+    s.games.register("forge", "h_jeu", {
+      name: "Minecraft",
+      stop: {
+        graceSeconds: 30,
+        worldSaved: "by_sequence",
+        sequenceTested: false,
+        consoleSave: true,
+      },
+    });
+    s.console.seedPlayers("forge", "h_jeu", {
+      state: "ok",
+      online: 2,
+      max: 20,
+      names: ["Alice_42", "Bram"],
+      hiddenNames: 0,
+      moreNames: 0,
+      readAt: "2026-11-29T20:45:12Z",
+    });
+  });
   await before?.(page);
   await page.evaluate((to) => {
     window.location.hash = to;
@@ -270,6 +312,71 @@ test("réglages : le refus est visible là où l'on a cliqué, au focus, sans co
   // La saisie est gardée.
   await expect(field).toHaveValue("5");
 });
+
+test("dialogue : deux joueurs nommés, le monde enregistré avant l'arrêt", async ({ page }) => {
+  await open(page);
+  await row(page, "h_jeu").click();
+  await page.locator("[data-drift-recreate]").click();
+  await expect(page.locator("[data-recreate-players]")).toHaveText(
+    "Les joueurs connectés seront déconnectés (Alice_42, Bram). Le monde est enregistré avant l'arrêt.",
+  );
+});
+
+test("dialogue : écart d'image, avertissement puis sauvegarde proposée qui ouvre l'onglet Sauvegardes", async ({
+  page,
+}) => {
+  await open(page);
+  await row(page, "h_monde").click();
+  await page.locator("[data-drift-recreate]").click();
+  const warning = page.locator("[data-recreate-image]");
+  await expect(warning).toContainText("souvent une version plus ancienne que celle qui tourne");
+  await expect(warning).toContainText("peut devenir illisible");
+  await warning.locator("[data-recreate-backup]").click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page).toHaveURL(/onglet=sauvegardes/);
+  await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText("Sauvegardes");
+});
+
+test("dialogue : écart de dossiers, la ligne propre remplace « dossiers gardés »", async ({
+  page,
+}) => {
+  await open(page);
+  await row(page, "h_monde").click();
+  await page.locator("[data-drift-recreate]").click();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog.locator("[data-recreate-kept]")).toHaveText(
+    "Gardés : le nom du service et ses sauvegardes.",
+  );
+  await expect(dialog.locator("[data-recreate-mounts]")).toContainText(
+    "ce qui a été écrit à l'autre endroit reste sur le disque du serveur, mais le service ne le verra plus",
+  );
+});
+
+test("dialogue : conteneur absent, aucune ligne « Perdus »", async ({ page }) => {
+  await open(page);
+  await row(page, "h_valheim").click();
+  await page.locator("[data-drift-recreate]").click();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toContainText("Recréer valheim ?");
+  await expect(dialog.locator("[data-recreate-kept]")).toBeVisible();
+  await expect(dialog.locator("[data-recreate-lost]")).toHaveCount(0);
+  await expect(dialog).not.toContainText("Perdus");
+});
+
+for (const width of [1100, 1280]) {
+  test(`aucun bouton sur deux lignes : dialogue d'écart d'image à ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page);
+    await row(page, "h_monde").click();
+    await page.locator("[data-drift-recreate]").click();
+    await expect(page.locator("[data-recreate-backup]")).toBeVisible();
+    const dialog = await oneLineButtons(page);
+    expect(dialog.seen).toBeGreaterThan(0);
+    expect(dialog.failures).toEqual([]);
+  });
+}
 
 for (const width of [1100, 1280]) {
   test(`aucun bouton sur deux lignes : bandeau d'écart et dialogue à ${width} px`, async ({

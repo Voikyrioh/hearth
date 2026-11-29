@@ -7,8 +7,8 @@ import AdminActDialog from "@/components/organisms/AdminActDialog.vue";
 import type { ActReport } from "@/composables/useReauth";
 import type { DriftState } from "@/composables/useServiceRecreate";
 import { t } from "@/i18n";
-import { type GameView, RECREATE_ACT_KIND, type ServiceInfo } from "@/link";
-import { changeRows, refusalText } from "@/services/drift";
+import { type GameView, type PlayersView, RECREATE_ACT_KIND, type ServiceInfo } from "@/link";
+import { changeRows, hasField, playerNames, refusalText } from "@/services/drift";
 import { consoleSaveOf } from "@/services/game";
 import { graceSeconds } from "@/services/lifecycle";
 
@@ -28,10 +28,14 @@ const props = defineProps<{
   read: DriftState;
   /** Ce que l'agent dit du jeu ; `null` : pas un serveur de jeu, ou pas lu. */
   game: GameView | null;
+  /** Les joueurs connectés lus à l'ouverture ; `null` : pas lus, la phrase se dit sans noms. */
+  players?: PlayersView | null;
+  /** Une sauvegarde peut être faite d'ici (l'onglet « Sauvegardes » existe pour ce service). */
+  backupAvailable?: boolean;
   self: string | null;
   perform: (adminPassword: string | null) => Promise<ActReport>;
 }>();
-const emit = defineEmits<{ close: []; retry: [] }>();
+const emit = defineEmits<{ close: []; retry: []; backup: [] }>();
 
 const shown = computed(() => props.current ?? props.service);
 const name = computed(() => safeText(props.service.name));
@@ -40,6 +44,12 @@ const running = computed(
 );
 const ready = computed(() => (props.read.kind === "ready" ? props.read : null));
 const rows = computed(() => changeRows(ready.value?.detail ?? null));
+/** Le champ image diffère : recréer ramène à l'image décrite par Hearth (avertissement et proposition de sauvegarde). */
+const imageDiffers = computed(() => hasField(ready.value?.detail ?? null, "image"));
+/** Les dossiers de données diffèrent : la promesse « dossiers gardés » est remplacée par sa ligne propre. */
+const mountsDiffer = computed(() => hasField(ready.value?.detail ?? null, "mounts"));
+/** Conteneur absent : il n'y a rien d'exécution à perdre (les journaux et le contenu du conteneur n'existent plus). */
+const absent = computed(() => ready.value?.drift === "container_missing");
 
 /** Le délai d'arrêt écrit en nombre de secondes (celui de la fiche, sinon celui du service), `null` : pas dit. */
 const delay = computed(() => {
@@ -51,11 +61,19 @@ const delay = computed(() => {
 });
 
 /** La phrase des joueurs et du monde (service en marche) : jamais une promesse que la fiche ne tient pas. */
-const players = computed(() => {
+const names = computed(() => playerNames(props.players ?? null));
+const playersLine = computed(() => {
   if (!running.value) return null;
   if (props.game) {
-    if (consoleSaveOf(props.game) === true) return t("drift.dialog.playersSaved");
-    return delay.value === null ? null : t("drift.dialog.playersNoSave", { delay: delay.value });
+    if (consoleSaveOf(props.game) === true) {
+      return names.value === null
+        ? t("drift.dialog.playersSaved")
+        : t("drift.dialog.playersSavedNamed", { names: names.value });
+    }
+    if (delay.value === null) return null;
+    return names.value === null
+      ? t("drift.dialog.playersNoSave", { delay: delay.value })
+      : t("drift.dialog.playersNoSaveNamed", { names: names.value, delay: delay.value });
   }
   return delay.value === null ? null : t("drift.dialog.noPlayers", { delay: delay.value });
 });
@@ -110,9 +128,23 @@ function refusal(refused: { kind: string; by?: string | null }): string | undefi
           <li v-for="row in rows" :key="row">{{ row }}</li>
         </ul>
       </section>
-      <p class="rc__kept" data-recreate-kept>{{ t("drift.dialog.kept") }}</p>
-      <Callout tone="warn" data-recreate-lost>{{ t("drift.dialog.lost") }}</Callout>
-      <Callout v-if="players" tone="warn" data-recreate-players>{{ players }}</Callout>
+      <p class="rc__kept" data-recreate-kept>
+        {{ mountsDiffer ? t("drift.dialog.keptNoFolders") : t("drift.dialog.kept") }}
+      </p>
+      <Callout v-if="mountsDiffer" tone="warn" data-recreate-mounts>
+        {{ t("drift.dialog.mountsWarning") }}
+      </Callout>
+      <Callout v-if="!absent" tone="warn" data-recreate-lost>{{ t("drift.dialog.lost") }}</Callout>
+      <Callout v-if="imageDiffers" tone="warn" data-recreate-image>
+        {{ t("drift.dialog.imageWarning") }}
+        {{ backupAvailable ? t("drift.dialog.imageBackup") : "" }}
+        <template v-if="backupAvailable" #actions>
+          <HButton variant="secondary" data-recreate-backup @click="emit('backup')">
+            {{ t("drift.dialog.imageBackupAction") }}
+          </HButton>
+        </template>
+      </Callout>
+      <Callout v-if="playersLine" tone="warn" data-recreate-players>{{ playersLine }}</Callout>
     </template>
   </AdminActDialog>
 </template>

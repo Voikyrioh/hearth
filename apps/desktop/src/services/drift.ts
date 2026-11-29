@@ -1,6 +1,14 @@
+import { safeText } from "@/audit/text";
 import type { ProgressStep } from "@/components/molecules/ProgressSteps.vue";
 import { type MessageKey, t } from "@/i18n";
-import type { DriftDetail, DriftField, DriftKind, ServiceInfo, ServiceOperation } from "@/link";
+import type {
+  DriftDetail,
+  DriftField,
+  DriftKind,
+  PlayersView,
+  ServiceInfo,
+  ServiceOperation,
+} from "@/link";
 import { launchedBy, stepName } from "@/serviceOps/messages";
 import { busyText, type PilotLock } from "@/services/pilot";
 import { canAct, type RightsGate } from "@/services/rights";
@@ -127,6 +135,29 @@ export function changeRows(detail: DriftDetail | null): string[] {
         return t("drift.change.identity");
     }
   });
+}
+
+/** Ce champ diffère-t-il (l'agent le dit dans le détail) ? */
+export function hasField(detail: DriftDetail | null, field: DriftField): boolean {
+  return detail?.fields.includes(field) ?? false;
+}
+
+const NAMES_SHOWN = 5;
+
+/**
+ * Les pseudos des joueurs connectés pour la phrase du dialogue : au plus cinq, puis « et {n} autres » (les pseudos
+ * cachés ou au-delà de la lecture comptent). `null` : pas de liste sûre (lecture absente, état autre que `ok`, personne
+ * de connecté, aucun pseudo montrable), la phrase se dit alors sans noms.
+ */
+export function playerNames(view: PlayersView | null): string | null {
+  if (!view || view.state !== "ok" || view.names.length === 0) return null;
+  const names = view.names.map((name) => safeText(name));
+  const list = names.slice(0, NAMES_SHOWN).join(", ");
+  const extra = Math.max(0, names.length - NAMES_SHOWN) + view.hiddenNames + view.moreNames;
+  if (extra === 0) return list;
+  return extra === 1
+    ? t("drift.dialog.namesMoreOne", { list })
+    : t("drift.dialog.namesMore", { list, n: extra });
 }
 
 /** Le repère de la ligne : « Modifié hors de Hearth » ou « Conteneur absent ». */

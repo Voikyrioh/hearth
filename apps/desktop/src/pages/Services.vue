@@ -32,6 +32,7 @@ import { logUiError } from "@/errors/report";
 import { t } from "@/i18n";
 import { getLinkBridge, type ServiceInfo } from "@/link";
 import { launchedBy } from "@/serviceOps/messages";
+import { backupsDoor } from "@/services/backups";
 import { countServices } from "@/services/counts";
 import { openedService } from "@/services/detail";
 import { type RecreateAvailability, recreateOf } from "@/services/drift";
@@ -345,6 +346,25 @@ function recreateFor(service: ServiceInfo): RecreateAvailability | null {
   });
 }
 /** Le dialogue ou le suivi se ferme : le focus revient au bouton d'origine, sinon au titre du détail. */
+/** Une sauvegarde peut être proposée depuis le dialogue : l'onglet « Sauvegardes » existe pour ce service (HRT-98). */
+const recreateBackupAvailable = computed(() => {
+  const service = recreation.current.value ?? recreation.target.value;
+  return (
+    service !== null &&
+    backupsDoor({ service, gone: false, supported: rights.serviceBackups.value }).kind === "shown"
+  );
+});
+
+/** « Faire une sauvegarde d'abord » : le dialogue se ferme sans rien changer, l'onglet « Sauvegardes » du service s'ouvre. */
+async function backupBeforeRecreate() {
+  const key = recreation.target.value?.key;
+  await closeRecreation(false);
+  if (!key) return;
+  openedByGesture.value = true;
+  const { onglet: _tab, ...rest } = route.query;
+  await router.push({ query: { ...rest, service: key, onglet: TAB_QUERY.backups } });
+}
+
 async function closeRecreation(progress: boolean) {
   if (progress) recreation.closeProgress();
   else recreation.closeConfirm();
@@ -722,8 +742,11 @@ async function openDocs() {
       :current="recreation.current.value"
       :read="recreation.read.value"
       :game="recreation.game.value"
+      :players="recreation.players.value"
+      :backup-available="recreateBackupAvailable"
       :self="server.username ?? null"
       :perform="recreation.perform"
+      @backup="backupBeforeRecreate"
       @close="closeRecreation(false)"
       @retry="recreation.load"
     />

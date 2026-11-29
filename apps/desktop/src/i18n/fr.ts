@@ -2467,8 +2467,22 @@ export const fr = {
       changes: "Ce qui change",
       kept: "Gardés : le nom du service, ses dossiers de données et leur contenu, ses sauvegardes.",
       lost: "Perdus : les journaux de l'exécution actuelle et tout ce qui avait été changé à la main sur le conteneur.",
+      keptNoFolders: "Gardés : le nom du service et ses sauvegardes.",
+      mountsWarning:
+        "Les dossiers de données diffèrent : ce qui a été écrit à l'autre endroit reste sur le disque du serveur, mais le service ne le verra plus après la recréation.",
+      imageWarning:
+        "Recréer remet l'image enregistrée dans Hearth, souvent une version plus ancienne que celle qui tourne. Un monde déjà converti par une version plus récente peut devenir illisible.",
+      imageBackup:
+        "Faites une sauvegarde avant de recréer : cette fenêtre se ferme et vous ouvre l'onglet Sauvegardes.",
+      imageBackupAction: "Faire une sauvegarde d'abord",
       playersSaved:
         "Les joueurs connectés seront déconnectés. Le monde est enregistré avant l'arrêt.",
+      playersSavedNamed:
+        "Les joueurs connectés seront déconnectés ({names}). Le monde est enregistré avant l'arrêt.",
+      playersNoSaveNamed:
+        "Les joueurs connectés seront déconnectés ({names}). Hearth ne peut pas envoyer d'ordre de sauvegarde à ce service : il est arrêté de force après {delay} secondes.",
+      namesMoreOne: "{list} et 1 autre",
+      namesMore: "{list} et {n} autres",
       playersNoSave:
         "Les joueurs connectés seront déconnectés. Hearth ne peut pas envoyer d'ordre de sauvegarde à ce service : il est arrêté de force après {delay} secondes.",
       noPlayers:
