@@ -37,7 +37,7 @@ Le lot 1 ne stockait rien : « le moteur est la vérité ». Modifier par recré
    - **Rotation** : non prévue dans cette tranche. La colonne `format` et les données associées versionnées la rendent possible (re-sceller toutes les lignes sous une clé neuve dans une transaction, puis remplacer le fichier et la vérification). Elle n'est ni écrite ni exposée.
 5. **Jamais vers le client** hors la révélation existante (qui lit le moteur) ; **jamais dans une sauvegarde** ; **jamais en clair dans la base, son journal d'écriture, une trace ou un message d'erreur**. Type en mémoire : `Secret` (`Debug` masqué, effacé à la libération).
 6. **Étiquettes de rapprochement** sur le conteneur : `io.hearth.spec-rev` et `io.hearth.spec-mac` (HMAC-SHA256 de la description complète sous la clé) : le domaine ne reçoit que le résultat de la vérification.
-7. **Trois écarts** : conforme, `modified_outside`, `container_missing`. Un service dont le conteneur a disparu reste listé, avec le seul geste « Recréer le service ».
+7. **Trois écarts** : conforme, `modified_outside`, `container_missing`. Un service dont le conteneur a disparu reste listé, avec le seul geste « Recréer le service ». (Amendé le 2026-11-27 : le geste « Recréer le service » vaut aussi pour `modified_outside`, voir la révision en fin de document.)
 8. **Copie d'export sans secret** (`.hearth/service.json`) : non écrite dans cette tranche.
 9. Un service adopté n'a pas de description, seulement des réglages Hearth.
 
@@ -85,3 +85,18 @@ Décisions de Voiky du 2026-10-13 au soir (le coffre intégré à l'agent est ac
 4. **Attacher la clé du coffre à la puce de sécurité du serveur (TPM) quand elle existe** est un ticket à part (HRT-148). Aujourd'hui `services.key` est un fichier `0600` à côté de la base : qui copie tout `/var/lib/hearth` a la clé et les secrets. Avec une puce, la clé du fichier serait elle-même chiffrée par une clé qui ne sort pas de la puce : une copie du disque ne suffirait plus. **Non vérifié : que forge ait une puce de sécurité active, et que l'unité de l'agent y ait accès.** Sans puce, rien ne change et l'écran le dira.
 
 Ce que cela ne change pas : le scellement ne protège pas de root sur une machine allumée, et le moteur garde les mêmes valeurs en clair dans la configuration du conteneur. La puce protégerait d'une copie du disque ou d'une sauvegarde qui fuit, pas d'un attaquant déjà root.
+
+## Révision du 2026-11-27 : « Recréer le service » vaut pour les deux écarts (HRT-304 à HRT-312, lot 0.2.3)
+
+Décision de Voiky du 2026-11-27, après l'incident de la 0.2.2 (conteneur Minecraft créé à 16 Go alors que la description dit 12 Go : l'écran ne montrait aucun écart et aucun geste n'existait).
+
+**Ce qui change dans le point 7.** « Recréer le service » n'est plus réservé à `container_missing`. C'est **le seul geste proposé pour un écart, quelle qu'en soit la forme** (`modified_outside` ou `container_missing`). Il recrée le conteneur depuis la description courante, sans nouvelle révision : la valeur observée sur le serveur est remplacée par la valeur décrite. Un service `modified_outside` reste pilotable (démarrer, arrêter, redémarrer) ; seul `container_missing` n'a rien à piloter. Hearth ne le déclenche jamais seul.
+
+**Ce qui ne change pas.** Un écart est constaté, affiché, jamais corrigé seul (point 2). Le calcul reste `domain::services::drift::compare`. Pas de geste « garder la configuration actuelle du conteneur » (la description ne prend jamais seule la valeur observée) : pour la garder, on la décrit par le formulaire de modification.
+
+**Précisions de contrat (spec `BR-EDIT-038` à `BR-EDIT-045`).**
+- L'écart est publié **partout où le service se voit** : champs additifs `drift` et `drift_detail` dans `ServiceItem` (liste, instantané et lots) et `drift_detail` dans `ServiceSpecView`. `drift_detail` nomme les champs qui diffèrent (liste fermée, ordre de la spec) et, pour la mémoire et le processeur seulement, la valeur observée et la valeur décrite. Jamais une variable, une commande ni un secret.
+- Un refus d'enregistrement de réglage dû à un écart a **son propre code**, `SERVICE_DRIFT` (409). `SETTINGS_CONFLICT` ne dit plus que la vraie révision périmée.
+- **Le point 7 promettait « reste listé » : ce n'était pas vrai en 0.2.2** (le registre ne publie que les conteneurs que le moteur voit ; un service dont le conteneur a disparu n'apparaissait plus dans la liste). La 0.2.3 le rend vrai (HRT-312) : un service créé par Hearth qui a une description et pas de conteneur est publié dans la liste, marqué `container_missing`, sans geste de pilotage.
+
+**Conséquences.** `BR-EDIT-036` est élargie à « Modifié hors de Hearth » ; `BR-EDIT-024` ne parle plus de « service recréé hors de Hearth » (il relève de `SERVICE_DRIFT`) ; nouvelles règles `BR-EDIT-038` à `BR-EDIT-045`. Conception technique : `contexts/hearth/conceptions/2026-11-27-technique-ecart-d-un-service-recreer.md` (hub orga-global).

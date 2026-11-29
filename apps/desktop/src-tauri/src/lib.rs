@@ -154,6 +154,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             service_ops::commands::save_game_settings,
             service_ops::commands::read_game_view,
             service_ops::commands::set_public_address,
+            service_ops::commands::service_drift_read,
+            service_ops::commands::service_recreate,
             service_ops::commands::reveal_game_password,
             transfers::commands::pick_deposit_file,
             transfers::commands::pick_deposit_files,

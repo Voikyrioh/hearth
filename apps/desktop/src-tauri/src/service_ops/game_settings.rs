@@ -15,6 +15,7 @@ use super::game_settings_dto::{
     AnalyzeOutcomeDto, ImportViewDto, SaveOutcome, SaveRefusal, SaveSettingsRequestDto,
     SettingsReadDto, SettingsViewDto,
 };
+use super::recreate_dto::{DriftDetailDto, DriftKindDto};
 use crate::link_dto::LinkFailure;
 use crate::reauth::wire::{Confirmation, confirmation_of};
 
@@ -190,6 +191,27 @@ pub fn interpret_save(status: u16, body: &Value) -> Result<SaveOutcome, LinkFail
             ids: ids_of(details),
         }),
         ErrorCode::OperationInProgress => refused(SaveRefusal::OperationInProgress),
+        // HRT-305 : le service diffère de sa description : rien n'est enregistré, ce n'est jamais un conflit de réglages.
+        ErrorCode::ServiceDrift => {
+            let drift = details
+                .get("drift")
+                .and_then(|value| {
+                    serde_json::from_value::<hearth_proto::api::service_spec::DriftView>(
+                        value.clone(),
+                    )
+                    .ok()
+                })
+                .map_or(DriftKindDto::Unknown, DriftKindDto::from);
+            let detail = serde_json::from_value::<hearth_proto::api::service_spec::DriftDetail>(
+                details.clone(),
+            )
+            .ok()
+            .filter(|detail| !detail.fields.is_empty());
+            refused(SaveRefusal::ServiceDrift {
+                drift,
+                drift_detail: detail.as_ref().map(DriftDetailDto::from),
+            })
+        }
         ErrorCode::ServiceNotFound => refused(SaveRefusal::ServiceNotFound),
         ErrorCode::ValidationError => refused(SaveRefusal::Invalid),
         _ => refused(SaveRefusal::Other),
@@ -391,5 +413,52 @@ mod tests {
         let sent = ok.into_request().unwrap();
         assert_eq!(sent.file_stamp, "ab12");
         assert!(!format!("{sent:?}").contains("SENTINEL"));
+    }
+
+    #[test]
+    fn a_drift_refusal_is_its_own_kind_with_the_fields_and_never_a_settings_conflict() {
+        let refusal = read_refusal(
+            409,
+            error(
+                "SERVICE_DRIFT",
+                json!({
+                    "drift": "modified_outside",
+                    "fields": ["memory", "identity"],
+                    "memory": { "observed": 17179869184u64, "described": 12884901888u64 },
+                    "cpu": null
+                }),
+            ),
+        );
+        let SaveRefusal::ServiceDrift {
+            drift,
+            drift_detail,
+        } = refusal
+        else {
+            panic!("écart attendu");
+        };
+        assert_eq!(drift, DriftKindDto::ModifiedOutside);
+        let detail = drift_detail.expect("détail");
+        assert_eq!(detail.fields.len(), 2);
+        assert!(detail.memory.is_some() && detail.cpu.is_none());
+        // Un conteneur absent n'a pas de champs.
+        let missing = read_refusal(
+            409,
+            error(
+                "SERVICE_DRIFT",
+                json!({ "drift": "container_missing", "fields": null }),
+            ),
+        );
+        assert_eq!(
+            missing,
+            SaveRefusal::ServiceDrift {
+                drift: DriftKindDto::ContainerMissing,
+                drift_detail: None
+            }
+        );
+        // Le vrai conflit reste un conflit.
+        assert!(matches!(
+            read_refusal(409, error("SETTINGS_CONFLICT", json!({}))),
+            SaveRefusal::Conflict { .. }
+        ));
     }
 }

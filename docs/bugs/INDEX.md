@@ -4,6 +4,9 @@ Fiches d'anomalies découvertes et corrigées : marquage `// FIX:{ULID}` dans le
 
 | Fiche | Titre | Date |
 |---|---|---|
+| [FIX-01M8KWQ4F841GC0XCAM7HX7R5C](./FIX-01M8KWQ4F841GC0XCAM7HX7R5C.md) | Un serveur Forge 1.12.2 installé par Hearth bouclait au démarrage : l'image était toujours en Java 17 (HRT-313) | 2026-11-29 |
+| [FIX-01M8EXWMF4M2PVBT4FDC3Y2GM2](./FIX-01M8EXWMF4M2PVBT4FDC3Y2GM2.md) | Un réglage refusé parce que le service diffère de sa description affichait « Les réglages ont changé depuis que vous les avez lus » (HRT-305) | 2026-11-27 |
+| [FIX-01M89RX0B4GWJR1J07V37C8SD2](./FIX-01M89RX0B4GWJR1J07V37C8SD2.md) | Le badge « Figé » des réglages s'affichait avec le cadenas au-dessus du texte, en pastille ronde | 2026-11-25 |
 | [FIX-01M7GQRDE4VBF9CMCJJMM6MK93](./FIX-01M7GQRDE4VBF9CMCJJMM6MK93.md) | Le verrou « Une action est en cours sur ce service » restait affiché après un arrêt réussi (HRT-219) | 2026-11-16 |
 | [FIX-01M7GQRC6QSEZH39F7M4DD04B4](./FIX-01M7GQRC6QSEZH39F7M4DD04B4.md) | Les barres de progression étaient en fuseau effilé au lieu d'une barre arrondie (HRT-220) | 2026-11-16 |
 | [FIX-01M7GV3QBKS9TJNSSAP2XBR4FX](./FIX-01M7GV3QBKS9TJNSSAP2XBR4FX.md) | La page de fiche du catalogue ne remplissait pas la largeur et ses deux boutons étaient incompréhensibles (HRT-221) | 2026-11-16 |
@@ -169,3 +172,4 @@ Pointeur code : `// FIX:{ULID}` au-dessus de la ligne corrigée.
 | [FIX-01M7Q1M71TKSBWVV0C0GTXWWXZ](./FIX-01M7Q1M71TKSBWVV0C0GTXWWXZ.md) | Un serveur Minecraft limité en mémoire était tué par le noyau : la JVM ne voyait pas la limite du conteneur (HRT-295) | 2026-11-18 |
 | [FIX-01M855R2F0XJ3KDBH325R1NR2R](./FIX-01M855R2F0XJ3KDBH325R1NR2R.md) | La lecture des chemins de l'hôte refusait au-delà de huit lectures simultanées : « racine des sauvegardes indisponible » à tort | 2026-11-23 |
 | [FIX-01M8CJ9T4Q6W2XKZ7N3VHBY5PD](./FIX-01M8CJ9T4Q6W2XKZ7N3VHBY5PD.md) | Un cycle d'Arc entre les sauvegardes et le service des mods gardait la base SQLite ouverte après l'arrêt de l'agent | 2026-11-24 |
+| [FIX-01M8E4EGD6ZTEA0QB40M5JF8WT](./FIX-01M8E4EGD6ZTEA0QB40M5JF8WT.md) | Une image épinglée `dépôt:version@sha256:…` s'affichait « dépôt@sha256:…:version » dans la liste des services | 2026-11-27 |

@@ -11,7 +11,7 @@
 
 format = 2
 id = "minecraft"
-version = 5
+version = 6
 family = "minecraft"
 name = "Minecraft Java"
 summary = "Le serveur de Minecraft Java : officiel, Paper, Purpur, Fabric, Quilt, Forge ou NeoForge, avec ou sans pack de mods."
@@ -29,12 +29,37 @@ game_updates = "every_start"              # VERSION=LATEST : l'image prend la de
 uid = 1000                                # l'image perd ses droits de root pour cet utilisateur (UID et GID ci-dessous)
 gid = 1000
 
+# L'image suit la version du jeu (BR-FICHE-067, FIX:01M8KWQ4F841GC0XCAM7HX7R5C) : Forge 1.12.2 plante sous Java 9 et plus
+# (`ClassCastException` du chargeur de classes de `launchwrapper`). Échelle de la documentation de l'image : jusqu'à 1.16.5
+# Java 8, de 1.17 à 1.20.4 Java 17, de 1.20.5 à 1.21.x Java 21. Au-delà, ou si la version n'est pas lisible (`LATEST`,
+# instantané, préversion), la variante garde son étiquette (la plus récente pour le jeu officiel, Paper et Purpur).
+# Seules les variantes marquées `image_by_game_version` la suivent. Les empreintes `java17` et `java21` sont celles des
+# essais réels ; `java8` a été relevée le 29/11/2026 sur le registre, sans essai réel de démarrage.
+[image_by_game_version]
+env = "VERSION"
+
+[[image_by_game_version.step]]
+up_to = "1.16.5"
+tag = "java8"
+digest = "sha256:0c2235209b6774892af89430f1f40479dcd8c2d04cf3d47b7df8922d0574cdb2"
+
+[[image_by_game_version.step]]
+up_to = "1.20.4"
+tag = "java17"
+digest = "sha256:94b3e70f40c9ddc8ded7de2a7e7d6725254f08abaa63950d8402e4b107ccc4e2"
+
+[[image_by_game_version.step]]
+up_to = "1.21"
+tag = "java21"
+digest = "sha256:498b79ce639cff2792206c23d6bd89c6fb43a2e446a4d97ff78ef1a784428caa"
+
 # Les variantes sont les moteurs de serveur relevés dans la documentation de l'image (la variable `TYPE`). Spigot n'est
 # pas proposé : l'image dit que son téléchargement n'est plus pris en charge (accord de Voiky). `modrinth` : le moteur
 # vient d'un pack Modrinth (`MODRINTH_MODPACK`). Java 17 pour les moteurs à mods : les packs de la version 1.20 en ont
 # besoin (Prominence II : Fabric, 1.20.1, Java 17).
 [[variant]]
 id = "vanilla"
+image_by_game_version = true
 label = "Officiel"
 help = "Le serveur de Mojang, sans mod."
 default = true
@@ -45,6 +70,7 @@ value = "VANILLA"
 
 [[variant]]
 id = "paper"
+image_by_game_version = true
 label = "Paper"
 help = "Un serveur rapide qui accepte des extensions (plugins), sans changer le jeu."
 default = false
@@ -55,6 +81,7 @@ value = "PAPER"
 
 [[variant]]
 id = "purpur"
+image_by_game_version = true
 label = "Purpur"
 help = "Comme Paper, avec encore plus de réglages."
 default = false
@@ -89,6 +116,7 @@ value = "QUILT"
 
 [[variant]]
 id = "forge"
+image_by_game_version = true
 label = "Forge"
 help = "Le moteur historique des mods, avec Java 17 : les versions du jeu jusqu'à 1.20.4."
 default = false

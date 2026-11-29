@@ -15,12 +15,14 @@ use super::metrics_wire::date;
 use super::service_ops_wire;
 use crate::application::ports::EnvEntry;
 use crate::application::ports::HostDescription;
+use crate::application::service_drift::DriftIndex;
 use crate::application::services::{EngineStatus, ServiceView, ServicesChange, ServicesSnapshot};
 use crate::domain::ops::{OpsIndex, may_see, origin_of};
 use crate::domain::services::{
     EngineState, KeyKind, MountType, PortProtocol, PortScope, RestartPolicy, ServiceStateKind,
     may_read_details, stop_grace_s,
 };
+use hearth_proto::api::service_spec::DriftView;
 use hearth_proto::api::services::{
     AdoptionInfo, Concealed, EngineState as WireEngineState, EngineView, EnvReveal, EnvVariable,
     HostInfo, ImageInfo, InitSystem, MIN_ENGINE_VERSION, MountKind, PortProtocol as WireProtocol,
@@ -208,6 +210,8 @@ pub fn service_item(view: &ServiceView, reader: Reader) -> ServiceItem {
             at: date(adoption.at),
         }),
         details_reserved: !details,
+        drift: None,
+        drift_detail: None,
     }
 }
 
@@ -234,8 +238,17 @@ fn with_operations(
     mut item: ServiceItem,
     view: &ServiceView,
     reader: Reader,
-    ops: &OpsIndex,
+    projections: &Projections<'_>,
 ) -> ServiceItem {
+    let ops = projections.ops;
+    // L'écart avec la description : visible de tous les profils, aucun droit n'est exigé pour le voir
+    // (BR-EDIT-038).
+    if view.absent {
+        item.drift = Some(DriftView::ContainerMissing);
+    } else if let Some(entry) = projections.drift.get(&view.key) {
+        item.drift = Some(entry.drift);
+        item.drift_detail = entry.detail;
+    }
     let origin = origin_of(&view.key, view.adoption.is_some());
     if !may_see(origin, reader.may_manage_services) {
         return item;
@@ -249,14 +262,25 @@ fn with_operations(
     item
 }
 
-pub fn snapshot(snapshot: &ServicesSnapshot, reader: Reader, ops: &OpsIndex) -> ServicesState {
+/// Les projections lues à l'envoi d'une ligne : le journal des opérations et l'écart de description.
+#[derive(Clone, Copy)]
+pub struct Projections<'a> {
+    pub ops: &'a OpsIndex,
+    pub drift: &'a DriftIndex,
+}
+
+pub fn snapshot(
+    snapshot: &ServicesSnapshot,
+    reader: Reader,
+    projections: &Projections<'_>,
+) -> ServicesState {
     ServicesState {
         rev: snapshot.rev,
         engine: engine_view(&snapshot.engine, &snapshot.host),
         services: snapshot
             .services
             .iter()
-            .map(|view| with_operations(service_item(view, reader), view, reader, ops))
+            .map(|view| with_operations(service_item(view, reader), view, reader, projections))
             .collect(),
     }
 }
@@ -266,7 +290,7 @@ pub fn delta(
     change: &ServicesChange,
     host: &HostDescription,
     reader: Reader,
-    ops: &OpsIndex,
+    projections: &Projections<'_>,
 ) -> ServicesDelta {
     ServicesDelta {
         rev: change.rev,
@@ -277,7 +301,7 @@ pub fn delta(
         upserts: change
             .upserts
             .iter()
-            .map(|view| with_operations(service_item(view, reader), view, reader, ops))
+            .map(|view| with_operations(service_item(view, reader), view, reader, projections))
             .collect(),
         removed: change
             .removed
@@ -330,6 +354,7 @@ mod tests {
             restarts_10m: 0,
             supervision: None,
             adoption: None,
+            absent: false,
         }
     }
 
@@ -429,6 +454,7 @@ mod tests {
             started_at: time::OffsetDateTime::UNIX_EPOCH,
             finished_at: finished.then_some(time::OffsetDateTime::UNIX_EPOCH),
         };
+        let drift = DriftIndex::new();
         let service = adopted(view("terraria", RunState::Running));
         let mut index = OpsIndex::new();
         index.apply(
@@ -442,7 +468,15 @@ mod tests {
         let right = Reader {
             may_manage_services: true,
         };
-        let with = with_operations(service_item(&service, right), &service, right, &index);
+        let with = with_operations(
+            service_item(&service, right),
+            &service,
+            right,
+            &Projections {
+                ops: &index,
+                drift: &drift,
+            },
+        );
         assert!(with.busy.is_some());
         assert_eq!(
             with.last_action.as_ref().map(|last| last.id.as_str()),
@@ -453,7 +487,10 @@ mod tests {
             service_item(&service, everyone()),
             &service,
             everyone(),
-            &index,
+            &Projections {
+                ops: &index,
+                drift: &drift,
+            },
         );
         assert!(without.busy.is_none() && without.last_action.is_none());
         let text = serde_json::to_string(&without).expect("json");
@@ -461,9 +498,18 @@ mod tests {
         // Un service créé par Hearth, lui, montre ses opérations à tous les comptes (BR-LIFE-013).
         let mut own = view("web", RunState::Running);
         own.key = ServiceKey::parse("h_01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("key");
+        let drift = DriftIndex::new();
         let mut index = OpsIndex::new();
         index.apply(&own.key, summary("OP-HEARTH", OpStatus::Running, false));
-        let item = with_operations(service_item(&own, everyone()), &own, everyone(), &index);
+        let item = with_operations(
+            service_item(&own, everyone()),
+            &own,
+            everyone(),
+            &Projections {
+                ops: &index,
+                drift: &drift,
+            },
+        );
         assert!(item.busy.is_some());
     }
 

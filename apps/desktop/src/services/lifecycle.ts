@@ -95,6 +95,11 @@ export function controlsOf(input: {
   });
   // FIX:01M5A5VG2H1ESNN212NNMT2PP0 (BR-LIFE-024) : l'agent refuserait tout geste sur un service non adopté ; aucun n'est proposé, la raison est dite.
   if (isNotAdopted(service)) return none(t("lifecycle.notAdopted"));
+  // « Conteneur absent » (BR-EDIT-036) : il n'y a rien à piloter, ni Démarrer ni Redémarrer ni Arrêter ; seul « Recréer
+  // le service » existe (HRT-312, HRT-307), et il a son propre repère ; la phrase dit pourquoi rien n'est proposé.
+  if (service.drift === "container_missing" && service.adopted === null) {
+    return none(t("lifecycle.noContainer"));
+  }
   const absent = noGestureReason(service.state);
   if (absent === "not-drivable") return none(t("lifecycle.notDrivable"));
   if (absent === "transition") return none(busyText(lock));

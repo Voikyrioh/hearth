@@ -30,6 +30,9 @@ pub struct FicheFile {
     pub illustration: Option<String>,
     pub platform: Platform,
     pub image: Image,
+    /// L'étiquette de l'image selon la version du jeu (BR-FICHE-067) : pour les variantes qui la demandent
+    /// (`image_by_game_version`).
+    pub image_by_game_version: Option<ImageByGameVersion>,
     pub owner: Owner,
     #[serde(default)]
     pub variant: Vec<Variant>,
@@ -107,6 +110,23 @@ pub struct Image {
     pub game_updates: GameUpdates,
 }
 
+/// Échelle d'images selon la version du jeu : `env` est la variable qui porte la version, `step` les marches ordonnées.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageByGameVersion {
+    pub env: String,
+    pub step: Vec<ImageStep>,
+}
+
+/// Une marche : les versions jusqu'à `up_to` (inclus, `1.21` couvre toute la 1.21.x) tournent sur cette image.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageStep {
+    pub up_to: String,
+    pub tag: String,
+    pub digest: String,
+}
+
 /// Propriétaire numérique des dossiers gérés créés.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -124,6 +144,9 @@ pub struct Variant {
     pub default: bool,
     pub image_tag: Option<String>,
     pub image_digest: Option<String>,
+    /// Cette variante prend l'étiquette de l'échelle `image_by_game_version` quand la version du jeu est lisible.
+    #[serde(default)]
+    pub image_by_game_version: bool,
     #[serde(default)]
     pub env: Vec<VariantEnv>,
 }

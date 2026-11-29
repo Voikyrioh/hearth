@@ -6,12 +6,21 @@ import HMiddleText from "@/components/atoms/HMiddleText.vue";
 import { useNow } from "@/composables/useNow";
 import { t } from "@/i18n";
 import type { ServiceInfo } from "@/link";
+import type { RecreateAvailability } from "@/services/drift";
 import { imageLabel, loopBand, PORTS_WIDTH, rowLabel, stateLine } from "@/services/format";
-import { anchoredScroll, indexAt, offsetsOf, type RowHeights, windowOf } from "@/services/layout";
+import {
+  anchoredScroll,
+  indexAt,
+  offsetsOf,
+  type RowHeights,
+  showsDrift,
+  windowOf,
+} from "@/services/layout";
 import type { Controls, Gesture } from "@/services/lifecycle";
 import OriginTags from "../molecules/OriginTags.vue";
 import PortChips from "../molecules/PortChips.vue";
 import PortsDialog from "../molecules/PortsDialog.vue";
+import ServiceDriftBadge from "../molecules/ServiceDriftBadge.vue";
 import ServiceStateBadge from "../molecules/ServiceStateBadge.vue";
 import ServiceRowMenu from "./ServiceRowMenu.vue";
 
@@ -36,10 +45,16 @@ const props = defineProps<{
    * droit de gérer les services). Un état qui n'offre aucun geste n'a pas de menu.
    */
   controlsFor?: (service: ServiceInfo) => Controls | null;
+  /**
+   * « Recréer le service » pour une ligne (HRT-307, BR-EDIT-040) : proposé, inactif avec sa raison, ou `null` (pas de
+   * geste). Absent : aucune entrée (même colonne d'actions que `controlsFor`).
+   */
+  recreateFor?: (service: ServiceInfo) => RecreateAvailability | null;
 }>();
 const emit = defineEmits<{
   open: [key: string];
   gesture: [service: ServiceInfo, gesture: Gesture];
+  recreate: [service: ServiceInfo];
 }>();
 
 /** Lignes dessinées au-delà de la zone visible, de chaque côté. */
@@ -94,7 +109,14 @@ const withActions = computed(() => props.controlsFor !== undefined);
 /** Les gestes de la ligne ; un état qui n'en offre aucun n'a pas de menu. */
 function rowControls(service: ServiceInfo): Controls | null {
   const controls = props.controlsFor?.(service) ?? null;
-  return controls !== null && controls.gestures.length > 0 ? controls : null;
+  if (controls === null) return null;
+  // « Conteneur absent » n'a aucun geste de pilotage mais garde « Recréer le service » : le menu existe quand même.
+  return controls.gestures.length > 0 || rowRecreate(service) !== null ? controls : null;
+}
+
+/** L'entrée « Recréer le service » de la ligne ; `null` : aucune. */
+function rowRecreate(service: ServiceInfo): RecreateAvailability | null {
+  return props.recreateFor?.(service) ?? null;
 }
 const columnCount = computed(
   () =>
@@ -107,7 +129,8 @@ function readHeights() {
   const style = getComputedStyle(frame.value);
   const row = Number.parseFloat(style.getPropertyValue("--row-service"));
   const alert = Number.parseFloat(style.getPropertyValue("--row-service-alert"));
-  if (row > 0 && alert > 0) heights.value = { row, alert };
+  const drift = Number.parseFloat(style.getPropertyValue("--row-service-drift"));
+  if (row > 0 && alert > 0) heights.value = { row, alert, drift: drift > 0 ? drift : 0 };
 }
 
 /** Recalcule les lignes à dessiner et pose les dimensions (propriétés CSS, jamais `style=`). */
@@ -287,7 +310,10 @@ defineExpose({ visible, focusKey });
               data-row
               :data-key="service.key"
               :data-state="service.state"
-              :class="['row', { 'row--alert': service.state === 'restart_loop' }]"
+              :class="[
+                'row',
+                { 'row--alert': service.state === 'restart_loop', 'row--drift': showsDrift(service) },
+              ]"
               role="row"
               :aria-rowindex="index + 2"
               :aria-label="rowLabel(service)"
@@ -327,6 +353,12 @@ defineExpose({ visible, focusKey });
               <div class="cell cell--state" role="gridcell">
                 <ServiceStateBadge :state="service.state" />
                 <span class="state-line">{{ stateLine(service, now) }}</span>
+                <ServiceDriftBadge
+                  v-if="showsDrift(service) && service.drift !== 'none'"
+                  :drift="service.drift"
+                  :detail="service.driftDetail"
+                  :service-name="service.name"
+                />
               </div>
               <div class="cell cell--ports" role="gridcell">
                 <PortChips
@@ -342,7 +374,9 @@ defineExpose({ visible, focusKey });
                   v-if="rowControls(service)"
                   :controls="rowControls(service)!"
                   :name="safeText(service.name)"
+                  :recreate="rowRecreate(service)"
                   @pick="emit('gesture', service, $event)"
+                  @recreate="emit('recreate', service)"
                 />
               </div>
               <div
@@ -426,14 +460,25 @@ defineExpose({ visible, focusKey });
 }
 
 .row {
-  grid-template-rows: var(--row-service) auto;
+  /* La première ligne de la grille : la hauteur standard, plus celle du repère d'écart quand la ligne en a un. */
+  --row-first: var(--row-service);
+
+  grid-template-rows: var(--row-first) auto;
   align-content: start;
-  height: var(--row-service);
+  height: var(--row-first);
   border-bottom: var(--border-width) solid var(--bd);
+}
+
+.row--drift {
+  --row-first: calc(var(--row-service) + var(--row-service-drift));
 }
 
 .row--alert {
   height: var(--row-service-alert);
+}
+
+.row--alert.row--drift {
+  height: calc(var(--row-service-alert) + var(--row-service-drift));
 }
 
 .row {
@@ -455,7 +500,7 @@ defineExpose({ visible, focusKey });
 .cell {
   display: flex;
   min-width: 0;
-  height: var(--row-service);
+  height: var(--row-first);
 }
 
 .cell--name {

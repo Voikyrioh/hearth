@@ -76,6 +76,7 @@ Interface Vue 3, atomic design. Aucune logique réseau dans la vue : tout passe 
 - [`EnvVarRow`](./EnvVarRow.md) — Une variable du formulaire de déploiement : valeur masquée d'office pour un secret (HRT-69).
 - [`PortMappingRow`](./PortMappingRow.md) — Une correspondance de ports : erreur, avertissement, port libre proposé par l'agent (HRT-69).
 - [`ProgressSteps`](./ProgressSteps.md) — Les étapes d'une opération avec la barre de celle qui progresse (HRT-69).
+- [`ServiceDriftBadge`](./ServiceDriftBadge.md) — Le repère « Modifié hors de Hearth » / « Conteneur absent » d'une ligne de la liste (HRT-307).
 
 ## Organismes
 
@@ -126,6 +127,9 @@ Interface Vue 3, atomic design. Aucune logique réseau dans la vue : tout passe 
 - [`DeployProgressDialog`](./DeployProgressDialog.md) — La progression d'un déploiement, l'annulation et les issues (HRT-69).
 - [`DeleteServiceDialog`](./DeleteServiceDialog.md) — La fenêtre « Supprimer {nom} ? » : effet, dossiers et sort, deux cases décochées, nom retapé, socle (HRT-86).
 - [`DeleteProgressDialog`](./DeleteProgressDialog.md) — Le suivi d'une suppression, l'annulation avant le point de non-retour et les issues (HRT-86).
+- [`ServiceDriftBanner`](./ServiceDriftBanner.md) — Le bandeau d'écart de la fiche d'un service, « Recréer le service » (HRT-308).
+- [`RecreateServiceDialog`](./RecreateServiceDialog.md) — « Recréer {nom} ? » : ce que la recréation change, garde et perd, puis la confirmation du socle (HRT-308).
+- [`RecreateProgress`](./RecreateProgress.md) — Le suivi « Recréation de {nom} » et ses issues par code (HRT-308).
 - [`BackupsTab`](./BackupsTab.md) — L'onglet « Sauvegardes » d'un service (HRT-98, BR-BACKUP-001 à 015, 026 à 028) (HRT-98).
 - [`BackupTable`](./BackupTable.md) — La table des sauvegardes, de la plus récente à la plus ancienne (BR-BACKUP-012, 013) (HRT-98).
 - [`BackupDialog`](./BackupDialog.md) — La fenêtre de création d'une sauvegarde (BR-BACKUP-006 à 012, 033) (HRT-98).

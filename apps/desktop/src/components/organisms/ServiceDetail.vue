@@ -28,6 +28,7 @@ import {
   reachText,
   restartText,
 } from "@/services/detail";
+import { recreateOf } from "@/services/drift";
 import { imageLabel, loopBand, portLabel, stateLine } from "@/services/format";
 import { mayBeGame } from "@/services/game";
 import { holdsNavigation } from "@/services/leaveGuard";
@@ -54,6 +55,7 @@ import GameCards from "./GameCards.vue";
 import GameSettingsTab from "./GameSettingsTab.vue";
 import LogViewer from "./LogViewer.vue";
 import ModsTab from "./ModsTab.vue";
+import ServiceDriftBanner from "./ServiceDriftBanner.vue";
 
 // Le détail d'un service (HRT-63, BR-SVC-007, 016, 023, 027, 028), à droite de la liste. Les données viennent de la
 // liste déjà chargée (aucune lecture à l'ouverture) ; seules les valeurs des variables se demandent, à part
@@ -92,6 +94,8 @@ const emit = defineEmits<{
   decide: [operation: TrackedOperation];
   gesture: [service: ServiceInfo, gesture: Gesture];
   delete: [service: ServiceInfo];
+  /** « Recréer le service » (HRT-308) : depuis le bandeau d'écart ou le message de refus des réglages. */
+  recreate: [service: ServiceInfo];
   addServer: [];
 }>();
 
@@ -140,6 +144,17 @@ const followedInTab = computed(
 const controls = computed<Controls | null>(() =>
   service.value
     ? controlsOf({
+        service: service.value,
+        gate: props.gate,
+        lock: lock.value,
+        engineReady: props.engineReady,
+      })
+    : null,
+);
+/** « Recréer le service » (HRT-308, BR-EDIT-040, BR-EDIT-045) : le bandeau d'écart, au-dessus des onglets. */
+const recreate = computed(() =>
+  service.value && !gone.value
+    ? recreateOf({
         service: service.value,
         gate: props.gate,
         lock: lock.value,
@@ -381,6 +396,16 @@ const commandNote = computed(() => {
       />
     </div>
 
+    <!-- L'écart avec la description (HRT-308) : sous le nom et les onglets, il défile avec le contenu (il ne mange pas
+         l'écran) et reste visible depuis chaque onglet ; pleine largeur -->
+    <ServiceDriftBanner
+      v-if="service && !gone"
+      :service="service"
+      :recreate="recreate"
+      :gate="gate"
+      @recreate="emit('recreate', service)"
+    />
+
     <header v-if="service" class="detail__head">
       <!-- Une action tient le service : les boutons de pilotage sont désactivés, quel que soit l'état réel (BR-SVC-031) -->
       <Callout v-if="!gone && lock.locked && !followedInTab" tone="info" data-detail-busy>
@@ -422,6 +447,7 @@ const commandNote = computed(() => {
         :engine-ready="engineReady"
         :console-served="hasConsole"
         @restart="emit('gesture', service, 'restart')"
+        @recreate="emit('recreate', service)"
         @open-console="changeTab('console')"
       />
     </div>

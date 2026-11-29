@@ -490,7 +490,7 @@ fn no_embedded_fiche_writes_remove_old_mods_and_minecraft_declares_its_jars() {
         .iter()
         .find(|f| f.id() == "minecraft")
         .expect("minecraft");
-    assert_eq!(minecraft.file.version, 5);
+    assert_eq!(minecraft.file.version, 6);
     let mods = minecraft.file.mods.as_ref().expect("mods");
     assert!(mods.ways.contains(&ModWay::DropJars));
     let jars = mods.jars.as_ref().expect("jars");

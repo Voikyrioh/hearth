@@ -487,7 +487,7 @@ impl SaveSettingsRequestDto {
 }
 
 /// Pourquoi l'agent a refusé l'enregistrement. Sans texte : l'interface choisit le message d'après `kind`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SaveRefusal {
     WrongPassword,
@@ -523,13 +523,20 @@ pub enum SaveRefusal {
     },
     /// Une action tient le service.
     OperationInProgress,
+    /// Le service diffère de sa description (ou son conteneur n'existe plus) : rien n'est enregistré, la saisie est
+    /// gardée par l'interface (HRT-309, `BR-EDIT-042`). L'écart et ses champs, jamais une valeur secrète.
+    ServiceDrift {
+        drift: super::recreate_dto::DriftKindDto,
+        #[serde(rename = "driftDetail")]
+        drift_detail: Option<super::recreate_dto::DriftDetailDto>,
+    },
     ServiceNotFound,
     Invalid,
     Other,
 }
 
 /// L'issue d'un enregistrement.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SaveOutcome {
     Saved {

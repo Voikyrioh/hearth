@@ -97,8 +97,15 @@ fn update_error(error: UpdateError) -> ApiError {
             outside,
         } => ApiError(ErrorBody::with_details(
             ErrorCode::SpecConflict,
-            "Ce service a changé depuis que tu as ouvert le formulaire.",
+            "Ce service a changé depuis que vous avez ouvert le formulaire.",
             serde_json::json!({ "current_rev": current_rev, "outside": outside }),
+        )),
+        // Seul un réglage de jeu rend cette erreur (elle ne sort jamais de `PUT /spec`) : défensivement, dite comme
+        // l'écart d'un formulaire.
+        UpdateError::Drift(_) => ApiError(ErrorBody::with_details(
+            ErrorCode::SpecConflict,
+            "Ce service a changé depuis que vous avez ouvert le formulaire.",
+            serde_json::json!({ "outside": true }),
         )),
         UpdateError::Refused(refusal) => match refusal {
             UpdateRefusal::Invalid(invalid) => ApiError::invalid_because(

@@ -42,6 +42,8 @@ use super::mods_dto::{
 use super::pack;
 use super::pack_dto::PackCheckOutcome;
 use super::public_address::{self, PublicAddressOutcome};
+use super::recreate;
+use super::recreate_dto::{DriftKindDto, DriftReadOutcome, RecreateOutcome};
 use super::service;
 use super::worlds;
 use super::worlds_dto::{WorldInspectReadDto, WorldRefDto, WorldsReadDto};
@@ -603,6 +605,45 @@ pub async fn set_public_address(
     let id = ServerId::parse(&server_id).map_err(|_| LinkFailure::UnknownServer)?;
     let admin_password = admin_password.map(Secret::new);
     public_address::set(link.manager(), &id, &key, &address, admin_password.as_ref()).await
+}
+
+/// L'écart frais d'un service (`GET /services/{key}/spec`, HRT-306) : sa révision, sa forme et ses champs, de quoi
+/// bâtir le dialogue « Recréer le service ». Une lecture : jamais une variable, une commande ni une réponse de fiche.
+#[tauri::command]
+#[specta::specta]
+pub async fn service_drift_read(
+    link: Runtime_<'_>,
+    server_id: String,
+    key: String,
+) -> Result<DriftReadOutcome, LinkFailure> {
+    let id = ServerId::parse(&server_id).map_err(|_| LinkFailure::UnknownServer)?;
+    recreate::read(link.manager(), &id, &key).await
+}
+
+/// Recrée le service (`PUT /services/{key}/spec`, changement vide, HRT-306) d'après la révision et l'écart que le
+/// dialogue a montrés : un acte d'administration confirmé, JAMAIS couvert par l'élévation, jamais rejoué. Sans le droit
+/// « gérer les services » : `MissingServicesRight`.
+#[tauri::command]
+#[specta::specta]
+pub async fn service_recreate(
+    link: Runtime_<'_>,
+    server_id: String,
+    key: String,
+    base_rev: u32,
+    seen_drift: DriftKindDto,
+    admin_password: Option<String>,
+) -> Result<RecreateOutcome, LinkFailure> {
+    let id = ServerId::parse(&server_id).map_err(|_| LinkFailure::UnknownServer)?;
+    let admin_password = admin_password.map(Secret::new);
+    recreate::recreate(
+        link.manager(),
+        &id,
+        &key,
+        base_rev,
+        seen_drift,
+        admin_password.as_ref(),
+    )
+    .await
 }
 
 /// Ce que le détail d'un serveur de jeu montre (`GET /services/{key}/game`) : la fiche, la façon d'arrêter, les ports

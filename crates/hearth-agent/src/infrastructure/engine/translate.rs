@@ -562,6 +562,69 @@ mod tests {
         assert_eq!(observation.run_state, RunState::Restarting);
     }
 
+    // FIX:01M8E4EGD6ZTEA0QB40M5JF8WT : conteneur d'un serveur sous stockage containerd (Config.Image `dépôt:version@sha256:…`)
+    // qui correspond à sa description : ni écart d'image, ni nom mal découpé.
+    #[test]
+    fn a_containerd_pinned_container_matches_its_description() {
+        use crate::domain::services::drift::{Drift, compare};
+        use crate::domain::services::spec::{
+            SpecBody, SpecImage, SpecMount, SpecMountKind, SpecPort, SpecProtocol, SpecRestart,
+            SpecSettings,
+        };
+        use crate::domain::services::update::observed_container;
+        let digest = "sha256:94b3e70f40c9ddc8ded7de2a7e7d6725254f08abaa63950d8402e4b107ccc4e2";
+        let prefix = "/var/lib/hearth/services/h_01ABC/";
+        let observation = observation_from(&response(json!({
+            "Image": digest,
+            "Config": { "Image": format!("itzg/minecraft-server:java17@{digest}"), "Env": [] },
+            "HostConfig": {
+                "RestartPolicy": { "Name": "unless-stopped" },
+                "Memory": 17_179_869_184u64, "NanoCpus": 4_000_000_000u64,
+                "PortBindings": { "25565/tcp": [{ "HostIp": "", "HostPort": "25565" }] }
+            },
+            "Mounts": [
+                { "Type": "bind", "Source": format!("{prefix}data"), "Destination": "/data", "RW": true },
+                { "Type": "bind", "Source": format!("{prefix}packs"), "Destination": "/packs", "RW": true }
+            ],
+            "NetworkSettings": { "Ports": { "25565/tcp": [{ "HostIp": "0.0.0.0", "HostPort": "25565" }] } }
+        })))
+        .expect("observation");
+        assert_eq!(
+            observation.image.reference.as_deref(),
+            Some("itzg/minecraft-server")
+        );
+        assert_eq!(observation.image.tag.as_deref(), Some("java17"));
+        let mount = |source: &str, target: &str| SpecMount {
+            kind: SpecMountKind::Managed,
+            source: source.into(),
+            target: target.into(),
+            read_only: false,
+        };
+        let wanted = SpecBody {
+            name: "Minecraft".into(),
+            image: SpecImage {
+                repository: "itzg/minecraft-server".into(),
+                tag: "java17".into(),
+                digest: Some(digest.into()),
+            },
+            ports: vec![SpecPort {
+                host_port: 25565,
+                container_port: 25565,
+                protocol: SpecProtocol::Tcp,
+            }],
+            mounts: vec![mount("data", "/data"), mount("packs", "/packs")],
+            restart: SpecRestart::UnlessStopped,
+            stop_grace_s: None,
+            stdin_open: false,
+            cpu_millis: Some(4000),
+            memory_bytes: Some(17_179_869_184),
+            settings: SpecSettings::default(),
+            fiche: None,
+        };
+        let observed = observed_container(&observation, 1, true, prefix);
+        assert_eq!(compare(1, &wanted, Some(&observed)), Drift::None);
+    }
+
     #[test]
     fn an_image_known_only_by_its_id_has_no_name() {
         let observation = observation_from(&response(json!({

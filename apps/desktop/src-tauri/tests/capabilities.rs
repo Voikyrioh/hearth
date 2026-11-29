@@ -497,6 +497,13 @@ const EXPECTED: &[(&str, &str)] = &[
         "serverId: string, key: string, address: string, adminPassword: string | null",
     ),
     ("revealGamePassword", "serverId: string, key: string"),
+    // HRT-306 : l'écart d'un service (une lecture : révision, écart, jamais la description) et « Recréer le service »
+    // (un acte confirmé, changement vide, jamais couvert par l'élévation ; la révision et l'écart viennent du dialogue).
+    ("serviceDriftRead", "serverId: string, key: string"),
+    (
+        "serviceRecreate",
+        "serverId: string, key: string, baseRev: number, seenDrift: DriftKindDto, adminPassword: string | null",
+    ),
 ];
 
 /// Les commandes qui portent UN ACTE D'ADMINISTRATION, avec le paramètre qui porte le mot de passe de
@@ -528,6 +535,7 @@ const ADMIN_COMMANDS: &[(&str, &str)] = &[
     ("saveBackupSettings", "adminPassword"),
     ("installFiche", "adminPassword"),
     ("setPublicAddress", "adminPassword"),
+    ("serviceRecreate", "adminPassword"),
     ("saveGameSettings", "adminPassword"),
     ("cancelServiceOperation", "adminPassword"),
     // 0.2.2 : appliquer un lot de mods (acte 0x20) et envoyer une commande de console (acte 0x30).
@@ -608,6 +616,7 @@ const NOT_AN_ADMIN_ACT: &[&str] = &[
     "readGameSettings",
     "analyzeGameSettings",
     "readGameView",
+    "serviceDriftRead",
     "revealGamePassword",
     // Les transferts (HRT-96) : la liste est locale ; reprendre n'ouvre qu'un socket du compte sur SON dépôt ; annuler
     // et retirer ne touchent que le dépôt de CE compte (`DELETE /transfers/{id}` est une exception nommée de la liste

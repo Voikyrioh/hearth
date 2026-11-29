@@ -114,6 +114,8 @@ const COMMANDS: &[&str] = &[
     "save_game_settings",
     "read_game_view",
     "set_public_address",
+    "service_drift_read",
+    "service_recreate",
     "reveal_game_password",
 ];
 

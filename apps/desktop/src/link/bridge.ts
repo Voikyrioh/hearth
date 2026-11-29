@@ -51,6 +51,7 @@ import type {
 import type { DeleteOutcome, DeletePreviewOutcome, DeleteRequest } from "./serviceDelete";
 import type { LifecycleGesture, LifecycleOutcome } from "./serviceLifecycle";
 import type { DecisionOutcome, OperationChoice, ServiceOperationEvent } from "./serviceOps";
+import type { DriftKind, DriftRead, RecreateOutcome } from "./serviceRecreate";
 import type { EngineInfo, EnvVariable, ServiceRights, ServicesEvent } from "./services";
 import type { DepositOutcome, Transfer } from "./transfers";
 import type {
@@ -640,6 +641,24 @@ export interface LinkBridge {
     address: string,
     adminPassword: string | null,
   ): Promise<PublicAddressOutcome>;
+  /**
+   * L'écart frais d'un service (`GET /services/{key}/spec`, HRT-306) : sa révision, sa forme et ses champs, de quoi bâtir
+   * le dialogue « Recréer le service ». Une lecture : jamais une variable, une commande ni une réponse de fiche.
+   */
+  readServiceDrift(serverId: string, key: string): Promise<DriftRead>;
+  /**
+   * Recrée le service depuis sa description (`PUT /services/{key}/spec`, changement vide, HRT-306, `BR-EDIT-040`) d'après
+   * la révision et l'écart que le dialogue a montrés (jamais relus). Un acte confirmé, JAMAIS couvert par l'élévation
+   * (`adminPassword` redemandé à chaque fois, jamais gardé), jamais rejoué ; l'issue arrive par le suivi des opérations.
+   * Sans le droit : échec `missing_services_right`.
+   */
+  recreateService(
+    serverId: string,
+    key: string,
+    baseRev: number,
+    seenDrift: Exclude<DriftKind, "none">,
+    adminPassword: string | null,
+  ): Promise<RecreateOutcome>;
   revealGamePassword(serverId: string, key: string): Promise<GameSecret>;
   /**
    * Lit un texte collé et dit, réglage par réglage, ce qu'il apporterait (`POST /services/{key}/settings/analyze`) :

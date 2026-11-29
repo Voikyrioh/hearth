@@ -184,6 +184,10 @@ pub enum ErrorCode {
     SettingRefused,
     /// Les réglages ont changé depuis la lecture (`details.by`, `details.at`).
     SettingsConflict,
+    /// Un réglage qui doit recréer le service est refusé parce que le conteneur diffère de la description ou
+    /// n'existe plus ; rien n'a été écrit (HRT-305, BR-EDIT-042). `details.drift` (`modified_outside` ou
+    /// `container_missing`), `details.fields?`, `details.memory?`, `details.cpu?`.
+    ServiceDrift,
     /// Le fichier de réglages n'est plus celui que le client a lu (`details.ids` : les réglages en écart).
     SettingsFileChanged,
     /// Le fichier de réglages n'est pas lisible par son format : rien n'est retouché (`details.reason`).
@@ -254,6 +258,7 @@ impl ErrorCode {
             | Self::DecisionNotOffered
             | Self::FicheChanged
             | Self::SettingsConflict
+            | Self::ServiceDrift
             | Self::SettingsFileChanged
             | Self::RecreateNotAvailable => 409,
             Self::ValidationError
@@ -455,7 +460,7 @@ mod tests {
         assert_eq!(ErrorCode::Unknown.or_from_status(200), ErrorCode::Unknown);
     }
 
-    const ALL: [(ErrorCode, &str, u16); 89] = [
+    const ALL: [(ErrorCode, &str, u16); 90] = [
         (ErrorCode::Unauthenticated, "UNAUTHENTICATED", 401),
         (ErrorCode::InvalidCredentials, "INVALID_CREDENTIALS", 401),
         (ErrorCode::UsernameTaken, "USERNAME_TAKEN", 409),
@@ -564,6 +569,7 @@ mod tests {
         (ErrorCode::PackRefused, "PACK_REFUSED", 422),
         (ErrorCode::SettingRefused, "SETTING_REFUSED", 422),
         (ErrorCode::SettingsConflict, "SETTINGS_CONFLICT", 409),
+        (ErrorCode::ServiceDrift, "SERVICE_DRIFT", 409),
         (ErrorCode::SettingsFileChanged, "SETTINGS_FILE_CHANGED", 409),
         (
             ErrorCode::SettingsFileUnreadable,

@@ -29,6 +29,8 @@ export function service(patch: Partial<ServiceInfo> & { key: string }): ServiceI
     adopted: null,
     detailsReserved: false,
     busy: null,
+    drift: "none",
+    driftDetail: null,
     detailsKnown: true,
     ...patch,
   };

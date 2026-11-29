@@ -153,6 +153,13 @@ import {
   toServiceOperationEvent,
 } from "./serviceOps";
 import {
+  type DriftKind,
+  type DriftRead,
+  type RecreateOutcome,
+  toDriftRead,
+  toRecreateOutcome,
+} from "./serviceRecreate";
+import {
   type EngineInfo,
   type EnvVariable,
   type ServiceRights,
@@ -924,6 +931,22 @@ export class TauriLinkBridge implements LinkBridge {
   ): Promise<PublicAddressOutcome> {
     return toPublicAddressOutcome(
       unwrap(await commands.setPublicAddress(serverId, key, address, adminPassword)),
+    );
+  }
+
+  async readServiceDrift(serverId: string, key: string): Promise<DriftRead> {
+    return toDriftRead(unwrap(await commands.serviceDriftRead(serverId, key)));
+  }
+
+  async recreateService(
+    serverId: string,
+    key: string,
+    baseRev: number,
+    seenDrift: Exclude<DriftKind, "none">,
+    adminPassword: string | null,
+  ): Promise<RecreateOutcome> {
+    return toRecreateOutcome(
+      unwrap(await commands.serviceRecreate(serverId, key, baseRev, seenDrift, adminPassword)),
     );
   }
 

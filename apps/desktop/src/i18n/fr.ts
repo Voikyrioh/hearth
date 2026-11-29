@@ -2350,6 +2350,8 @@ export const fr = {
     restart: "Redémarrer",
     groupLabel: "Actions sur le service",
     // Aucun geste dans cet état (BR-LIFE-003).
+    noContainer:
+      "Démarrer, Redémarrer et Arrêter ne sont pas proposés : il n'y a pas de conteneur à piloter.",
     notDrivable: "Hearth ne pilote pas ce service dans son état actuel.",
     // FIX:01M5A5VG2H1ESNN212NNMT2PP0 (BR-LIFE-024) : un service créé hors de Hearth et non adopté n'est pas pilotable, ni proposé, ni accepté.
     notAdopted:
@@ -2419,6 +2421,124 @@ export const fr = {
       engineLost:
         "Le moteur a cessé de répondre. Le résultat de l'action sur {name} n'est pas connu.",
       agentRestarted: "L'action sur {name} a été interrompue par un redémarrage de l'agent.",
+    },
+  },
+  // L'écart d'un service avec sa description et « Recréer le service » (HRT-307 à HRT-311, BR-EDIT-038 à BR-EDIT-045).
+  drift: {
+    modified: "Modifié hors de Hearth",
+    missing: "Conteneur absent",
+    rowLabel: "{name} : {label}",
+    join: "{list} et {last}",
+    more: "{list} et {n} autre(s)",
+    noLimit: "sans limite",
+    gigabytes: "{n} Go",
+    megabytes: "{n} Mo",
+    memoryValues: "mémoire ({observed} sur le serveur, {described} dans Hearth)",
+    cpuValues: "processeur ({observed} sur le serveur, {described} dans Hearth)",
+    field: {
+      memory: "mémoire",
+      cpu: "processeur",
+      ports: "ports",
+      image: "image ou version",
+      mounts: "dossiers",
+      restart: "redémarrage",
+      identity: "identification Hearth",
+    },
+    recreate: "Recréer le service",
+    banner: {
+      region: "Écart avec la configuration de Hearth",
+      modifiedTitle: "Ce service a été modifié hors de Hearth",
+      modifiedText:
+        "Le conteneur qui tourne ne correspond plus à la configuration que Hearth connaît. Recréer le service remet le conteneur comme Hearth l'a décrit.",
+      differs: "Ce qui diffère",
+      reserved: "Réservé aux comptes qui gèrent les services.",
+      missingTitle: "Le conteneur de ce service n'existe plus",
+      missingText:
+        "Hearth connaît toujours le service et garde ses dossiers de données. Rien n'est recréé sans votre demande.",
+    },
+    dialog: {
+      title: "Recréer {name} ?",
+      loading: "Lecture de l'état du service…",
+      password: "Mot de passe Hearth",
+      introRunning:
+        "Hearth arrête le service, le recrée tel qu'il est enregistré dans Hearth, puis le relance.",
+      introStopped:
+        "Hearth recrée le service tel qu'il est enregistré dans Hearth. Il est recréé mais pas démarré.",
+      changes: "Ce qui change",
+      kept: "Gardés : le nom du service, ses dossiers de données et leur contenu, ses sauvegardes.",
+      lost: "Perdus : les journaux de l'exécution actuelle et tout ce qui avait été changé à la main sur le conteneur.",
+      keptNoFolders: "Gardés : le nom du service et ses sauvegardes.",
+      mountsWarning:
+        "Les dossiers de données diffèrent : ce qui a été écrit à l'autre endroit reste sur le disque du serveur, mais le service ne le verra plus après la recréation.",
+      imageWarning:
+        "Recréer remet l'image enregistrée dans Hearth, souvent une version plus ancienne que celle qui tourne. Un monde déjà converti par une version plus récente peut devenir illisible.",
+      imageBackup:
+        "Faites une sauvegarde avant de recréer : cette fenêtre se ferme et vous ouvre l'onglet Sauvegardes.",
+      imageBackupAction: "Faire une sauvegarde d'abord",
+      playersSaved:
+        "Les joueurs connectés seront déconnectés. Le monde est enregistré avant l'arrêt.",
+      playersSavedNamed:
+        "Les joueurs connectés seront déconnectés ({names}). Le monde est enregistré avant l'arrêt.",
+      playersNoSaveNamed:
+        "Les joueurs connectés seront déconnectés ({names}). Hearth ne peut pas envoyer d'ordre de sauvegarde à ce service : il est arrêté de force après {delay} secondes.",
+      namesMoreOne: "{list} et 1 autre",
+      namesMore: "{list} et {n} autres",
+      playersNoSave:
+        "Les joueurs connectés seront déconnectés. Hearth ne peut pas envoyer d'ordre de sauvegarde à ce service : il est arrêté de force après {delay} secondes.",
+      noPlayers:
+        "Le service sera arrêté (ordre propre, puis coupure forcée après {delay} secondes), puis relancé. Il sera indisponible pendant ce temps.",
+      nothing: "Rien à recréer : le service correspond déjà à sa configuration.",
+      changed:
+        "L'état du service a changé depuis la dernière lecture. Vérifiez ce qui suit, puis confirmez de nouveau.",
+      readFailed: "Hearth n'a pas pu lire l'état du service. Réessayez dans un instant.",
+      retry: "Relire",
+    },
+    progress: {
+      title: "Recréation de {name}",
+      steps: "Étapes de la recréation",
+      closeNote:
+        "Fermer cette fenêtre n'arrête rien : la recréation continue sur le serveur et reste visible dans les opérations en cours.",
+      successRunning:
+        "Le service {name} a été recréé et tourne avec la configuration enregistrée dans Hearth.",
+      successStopped:
+        "Le service {name} a été recréé. Il est arrêté : démarrez-le quand vous voulez.",
+      failed: "Le service {name} n'a pas pu être recréé. Il est revenu à son état d'avant.",
+      interrupted:
+        "La recréation de {name} a été interrompue : l'état du service est à vérifier. Rien n'est relancé tout seul.",
+      unknownNow:
+        "Le lien avec le serveur est tombé avant la réponse : Hearth ne sait pas si la recréation a eu lieu.",
+      unknownAfter: "Rien n'est relancé tout seul. L'issue sera annoncée quand le lien reviendra.",
+    },
+    refusedChanged:
+      "Le service ou sa configuration a changé depuis que vous avez ouvert cette fenêtre. Relisez, puis recommencez.",
+    refusedEngine: "Le moteur de conteneurs n'est pas accessible. Le service n'a pas été recréé.",
+    refusedGone: "Ce service n'existe plus ou n'est plus géré par Hearth.",
+    refusedOther: "Hearth n'a pas pu recréer le service. Rien n'a été modifié.",
+    change: {
+      memory: "Mémoire : {observed} devient {described}.",
+      memoryBare: "Mémoire : revient à la limite enregistrée dans Hearth.",
+      cpu: "Processeur : {observed} devient {described}.",
+      cpuBare: "Processeur : revient à la limite enregistrée dans Hearth.",
+      ports: "Ports : reviennent à ceux enregistrés dans Hearth.",
+      image: "Image ou version : revient à celle enregistrée dans Hearth.",
+      mounts: "Dossiers : reviennent à ceux enregistrés dans Hearth.",
+      restart: "Redémarrage : revient à la règle enregistrée dans Hearth.",
+      identity: "Identification Hearth : Hearth remet ses marques sur le conteneur.",
+    },
+    settings: {
+      title: "Vos réglages n'ont pas été enregistrés",
+      modifiedBody:
+        "Ce service a été modifié hors de Hearth ({list}). Recréez d'abord le service pour qu'il corresponde à sa configuration, puis enregistrez de nouveau. Votre saisie est conservée.",
+      modifiedBareBody:
+        "Ce service a été modifié hors de Hearth. Recréez d'abord le service pour qu'il corresponde à sa configuration, puis enregistrez de nouveau. Votre saisie est conservée.",
+      missingBody:
+        "Le conteneur de ce service n'existe plus. Recréez d'abord le service, puis enregistrez de nouveau. Votre saisie est conservée.",
+      modified:
+        "Vos réglages n'ont pas été enregistrés : ce service a été modifié hors de Hearth ({list}). Recréez d'abord le service pour qu'il corresponde à sa configuration, puis enregistrez de nouveau. Votre saisie est conservée.",
+      modifiedBare:
+        "Vos réglages n'ont pas été enregistrés : ce service a été modifié hors de Hearth. Recréez d'abord le service pour qu'il corresponde à sa configuration, puis enregistrez de nouveau. Votre saisie est conservée.",
+      missing:
+        "Vos réglages n'ont pas été enregistrés : le conteneur de ce service n'existe plus. Recréez d'abord le service, puis enregistrez de nouveau. Votre saisie est conservée.",
     },
   },
   serviceDetail: {

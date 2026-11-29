@@ -342,7 +342,19 @@ fn state_over_rig(
         env.audit_sink.clone(),
         env.clock.clone(),
     );
+    // L'écart des services avec leur description, tenu comme dans l'agent (HRT-304).
+    let drift = Arc::new(hearth_agent::application::service_drift::DriftIndex::new());
+    Arc::new(hearth_agent::application::service_drift::DriftWatcher::new(
+        services.clone(),
+        specs.clone(),
+        repo.clone(),
+        ops.clone(),
+        drift.clone(),
+        "/var/lib/hearth/services".into(),
+    ))
+    .spawn();
     AppState {
+        drift,
         console,
         service_updates,
         service_ops,

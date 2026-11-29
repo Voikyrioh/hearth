@@ -28,6 +28,45 @@ pub enum DriftView {
     Unknown,
 }
 
+/// Un champ qui diffère de la description, nom du fil (HRT-304, BR-EDIT-039). Liste fermée ; l'ordre du fil
+/// est celui de `BR-EDIT-039` (mémoire, processeur, ports, image, dossiers, redémarrage, identification).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DriftFieldView {
+    Memory,
+    Cpu,
+    Ports,
+    Image,
+    Mounts,
+    Restart,
+    /// L'identification Hearth du conteneur (étiquettes de révision).
+    Identity,
+    /// Un champ que ce client ne connaît pas.
+    #[serde(other)]
+    Unknown,
+}
+
+/// La valeur observée et la valeur décrite d'une limite. `None` : pas de limite de ce côté.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LimitPair<T> {
+    #[serde(default)]
+    pub observed: Option<T>,
+    #[serde(default)]
+    pub described: Option<T>,
+}
+
+/// Le détail d'un écart : quels champs, et les deux seules valeurs numériques non sensibles (mémoire en
+/// octets, processeur en millièmes). Jamais une variable, une commande ni un secret (BR-EDIT-006).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub struct DriftDetail {
+    #[serde(default)]
+    pub fields: Vec<DriftFieldView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<LimitPair<u64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<LimitPair<u32>>,
+}
+
 /// L'image et sa version telles que l'acte les signe et que l'agent les déploie : `(dépôt, version)`
 /// (BR-DEPLOY-005). La version écrite dans le champ de l'image (`nginx:1.27`, `registry:5000/app:v2`) passe
 /// dans le champ Version ; une version vide vaut `latest`. **Lecture tolérante** : un texte qui n'est pas une

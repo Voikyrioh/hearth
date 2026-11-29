@@ -74,6 +74,10 @@ pub trait ServiceSpecRepo: Send + Sync {
     /// Les numéros de révision gardés, du plus ancien au plus récent.
     async fn revisions(&self, key: &ServiceKey) -> Result<Vec<u32>, StoreError>;
 
+    /// Les clés de tous les services qui ont une description courante (HRT-312 : de quoi reconnaître un service
+    /// dont le conteneur n'existe pas). Aucune colonne secrète.
+    async fn current_keys(&self) -> Result<Vec<ServiceKey>, StoreError>;
+
     /// Le service qui porte ce nom (replié) dans sa révision courante.
     async fn holder_of_name(&self, folded: &str) -> Result<Option<ServiceKey>, StoreError>;
 

@@ -6,6 +6,7 @@
 //! rejoué : un lien tombé avant la réponse donne `ResultUnknown`, et l'interface relit la vue du jeu.
 
 use hearth_proto::admin_act::is_service_key;
+use hearth_proto::api::service_spec::DriftView;
 use hearth_proto::api::service_update::{ServiceSpecView, SpecAccept, SpecChange};
 
 use super::parse::parse;
@@ -71,11 +72,77 @@ impl LinkManager {
         };
         self.execute_act(id, action, password).await
     }
+
+    /// « Recréer le service » (HRT-306, `BR-EDIT-040`) : `PUT /services/{key}/spec` avec un changement VIDE. `base_rev`
+    /// et `seen_drift` sont ceux que le dialogue a montrés : **jamais relus ici** (le consentement porte sur ce qui a
+    /// été vu ; `seen_drift` est signé dans l'acte `ServiceUpdate`, jamais couvert par l'élévation, `BR-EDIT-045`).
+    /// Une autre personne qui change la description entre l'affichage et la confirmation donne un refus de l'agent,
+    /// pas une recréation sur une autre valeur. Jamais rejoué.
+    pub async fn recreate_service(
+        &self,
+        id: &ServerId,
+        key: &str,
+        base_rev: u32,
+        seen_drift: DriftView,
+        password: Option<&Secret>,
+    ) -> Result<ActionOutcome, LinkError> {
+        let path = spec_path(key).ok_or(LinkError::UnreadableAct)?;
+        let body = serde_json::to_value(recreate_change(base_rev, seen_drift))
+            .map_err(|_| LinkError::Protocol("modification illisible".into()))?;
+        let action = ActionRequest {
+            method: Method::Put,
+            path,
+            body: Some(body),
+        };
+        self.execute_act(id, action, password).await
+    }
+}
+
+/// Le changement de « Recréer le service » : rien ne change, seul l'écart vu est déclaré.
+pub(crate) fn recreate_change(base_rev: u32, seen_drift: DriftView) -> SpecChange {
+    SpecChange {
+        base_rev,
+        seen_drift: Some(seen_drift),
+        tag: None,
+        repull: false,
+        env: Vec::new(),
+        ports: None,
+        mounts: None,
+        command: None,
+        answers: None,
+        public_address: None,
+        accept: SpecAccept::default(),
+        extra: std::collections::BTreeMap::new(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recreating_sends_an_empty_change_with_the_revision_and_the_drift_it_was_given() {
+        let change = recreate_change(4, DriftView::ModifiedOutside);
+        let json = serde_json::to_value(&change).expect("json");
+        assert_eq!(json["base_rev"], 4);
+        assert_eq!(json["seen_drift"], "modified_outside");
+        for field in [
+            "tag",
+            "env",
+            "ports",
+            "mounts",
+            "command",
+            "answers",
+            "public_address",
+        ] {
+            assert!(
+                json.get(field)
+                    .is_none_or(|v| v.is_null() || v.as_array().is_some_and(Vec::is_empty)),
+                "{field} doit rester vide : {json}"
+            );
+        }
+        assert_eq!(json["repull"], false);
+    }
 
     #[test]
     fn a_service_key_becomes_one_encoded_segment_and_anything_else_never_leaves() {

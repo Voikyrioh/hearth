@@ -9,17 +9,24 @@ import type { ServiceInfo } from "@/link";
 export interface RowHeights {
   row: number;
   alert: number;
+  /** Ce qu'ajoute le repère d'écart « Modifié hors de Hearth » sous l'état (HRT-307) ; absent : 0. */
+  drift?: number;
 }
 
-export function heightOf(service: Pick<ServiceInfo, "state">, heights: RowHeights): number {
-  return service.state === "restart_loop" ? heights.alert : heights.row;
+type Shaped = Pick<ServiceInfo, "state"> & Partial<Pick<ServiceInfo, "drift" | "adopted">>;
+
+/** La ligne porte un repère d'écart : un service créé par Hearth dont l'agent dit qu'il diffère (BR-EDIT-038). */
+export function showsDrift(service: Partial<Pick<ServiceInfo, "drift" | "adopted">>): boolean {
+  return (service.drift ?? "none") !== "none" && (service.adopted ?? null) === null;
+}
+
+export function heightOf(service: Shaped, heights: RowHeights): number {
+  const base = service.state === "restart_loop" ? heights.alert : heights.row;
+  return showsDrift(service) ? base + (heights.drift ?? 0) : base;
 }
 
 /** `offsets[i]` : le haut de la ligne `i` ; `offsets[n]` : la hauteur totale. */
-export function offsetsOf(
-  services: readonly Pick<ServiceInfo, "state">[],
-  heights: RowHeights,
-): number[] {
+export function offsetsOf(services: readonly Shaped[], heights: RowHeights): number[] {
   const offsets = new Array<number>(services.length + 1);
   let top = 0;
   for (let index = 0; index < services.length; index += 1) {

@@ -12,6 +12,7 @@ import type {
   SettingEffect,
   SettingValue,
 } from "./gameSettings";
+import type { DriftDetail } from "./serviceRecreate";
 import type { SimulatedCatalog } from "./simulated-catalog";
 import { judgeValue } from "./simulated-judge";
 import { TERRARIA_CHANNEL } from "./simulated-terraria-settings";
@@ -79,6 +80,12 @@ function parseLine(line: string): { key: string; value: string } | null {
   return { key: line.slice(0, at).trim(), value: line.slice(at + 1) };
 }
 
+/** L'écart que le pont dit au simulateur de réglages. */
+export interface SaveDrift {
+  drift: "modified_outside" | "container_missing";
+  driftDetail: DriftDetail | null;
+}
+
 export class SimulatedGameSettings {
   /** Les enregistrements ACCEPTÉS ou jugés, dans l'ordre (de quoi vérifier ce qui part). */
   readonly received: ReceivedSave[] = [];
@@ -87,6 +94,12 @@ export class SimulatedGameSettings {
   /** `true` : la lecture des réglages échoue (agent qui ne répond pas). */
   failRead = false;
   private readonly held = new Map<string, Held>();
+
+  /**
+   * L'écart du service avec sa description, posé par le pont (HRT-305) : un réglage qui doit recréer le service est refusé
+   * s'il y en a un (`SERVICE_DRIFT`), jamais comme un conflit de réglages. `null` : aucun écart.
+   */
+  driftOf: ((serverId: string, key: string) => SaveDrift | null) | null = null;
 
   constructor(private readonly catalog: SimulatedCatalog) {}
 
@@ -525,6 +538,15 @@ export class SimulatedGameSettings {
 
     // 6. L'effet signé : le plus lourd des changements, ou un redémarrage quand seul le fichier est retouché.
     const recreates = changed.some((setting) => this.effectOf(setting) === "recreate");
+    // Le service diffère de sa description (ou n'a plus de conteneur) : refusé AVANT tout, rien n'est écrit (BR-EDIT-042).
+    const drift = recreates ? (this.driftOf?.(serverId, key) ?? null) : null;
+    if (drift) {
+      return refused({
+        kind: "service_drift",
+        drift: drift.drift,
+        driftDetail: drift.driftDetail,
+      });
+    }
     const effect: SettingEffect = recreates
       ? "recreate"
       : changed.length > 0 || toWrite.length > 0

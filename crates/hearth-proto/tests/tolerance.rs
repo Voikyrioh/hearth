@@ -56,7 +56,7 @@ use hearth_proto::api::service_ops::{
     OperationCause, OperationChoice, OperationKind, OperationStatus as OpsOperationStatus,
     StepStateView,
 };
-use hearth_proto::api::service_spec::DriftView;
+use hearth_proto::api::service_spec::{DriftFieldView, DriftView};
 use hearth_proto::api::service_update::{CommandOp, EnvOp, EnvOrigin};
 use hearth_proto::api::services::{
     AdoptionResult, EngineState, InitSystem, MountKind, PortProtocol, PortScope, RestartMode,
@@ -174,6 +174,11 @@ fn enums() -> Vec<Entry> {
         ),
         entry!("api/service_ops.rs::StepStateView", Tolerant, StepStateView),
         entry!("api/service_spec.rs::DriftView", Tolerant, DriftView),
+        entry!(
+            "api/service_spec.rs::DriftFieldView",
+            Tolerant,
+            DriftFieldView
+        ),
         entry!("api/service_update.rs::EnvOrigin", Tolerant, EnvOrigin),
         entry!("api/service_update.rs::EnvOp", Tolerant, EnvOp),
         entry!("api/service_update.rs::CommandOp", Tolerant, CommandOp),
@@ -679,6 +684,10 @@ fn scanned_enums() -> Vec<String> {
 /// `hearth-proto`, tolérante).
 const LOCAL_ENUMS: &[(&str, &str)] = &[
     (
+        "service_ops/recreate_dto.rs::DriftKindDto",
+        "commande de la WebView (l'écart que le dialogue a montré) ; ses mots sont ceux du fil",
+    ),
+    (
         "audit.rs::AuditOutcomeDto",
         "commande de la WebView (filtre)",
     ),
@@ -1040,6 +1049,12 @@ fn every_custom_read_is_declared() {
 ///
 /// Chaque occurrence acceptée est une DÉCISION, avec sa raison.
 const UNKNOWN_FOLDS: &[(&str, &str, &str, &str)] = &[
+    (
+        "apps/desktop/src-tauri/src/service_ops/recreate_dto.rs",
+        "DriftKindDto",
+        "Self::None | Self::Unknown => None,",
+        "décision de HRT-306 : seul un vrai écart peut être déclaré comme vu ; un écart inconnu n'est jamais déclaré (rien ne part, la recréation est refusée), jamais pris pour un écart connu",
+    ),
     (
         "hearth-link/src/manager/transfers.rs",
         "TransferErrorCode",

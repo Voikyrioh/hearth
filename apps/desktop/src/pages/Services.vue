@@ -15,6 +15,8 @@ import EnginePanel from "@/components/organisms/EnginePanel.vue";
 import GameSequenceDialog from "@/components/organisms/GameSequenceDialog.vue";
 import OperationDecisionDialog from "@/components/organisms/OperationDecisionDialog.vue";
 import OperationsStrip from "@/components/organisms/OperationsStrip.vue";
+import RecreateProgress from "@/components/organisms/RecreateProgress.vue";
+import RecreateServiceDialog from "@/components/organisms/RecreateServiceDialog.vue";
 import ServiceDetail from "@/components/organisms/ServiceDetail.vue";
 import ServiceLifecycleDialog from "@/components/organisms/ServiceLifecycleDialog.vue";
 import ServiceTable from "@/components/organisms/ServiceTable.vue";
@@ -23,14 +25,17 @@ import { useNow } from "@/composables/useNow";
 import { usePageData } from "@/composables/usePageData";
 import { useServiceDelete } from "@/composables/useServiceDelete";
 import { useServiceLifecycle } from "@/composables/useServiceLifecycle";
+import { useServiceRecreate } from "@/composables/useServiceRecreate";
 import { useServiceRights } from "@/composables/useServiceRights";
 import { deployDoor } from "@/deploy/availability";
 import { logUiError } from "@/errors/report";
 import { t } from "@/i18n";
 import { getLinkBridge, type ServiceInfo } from "@/link";
 import { launchedBy } from "@/serviceOps/messages";
+import { backupsDoor } from "@/services/backups";
 import { countServices } from "@/services/counts";
 import { openedService } from "@/services/detail";
+import { type RecreateAvailability, recreateOf } from "@/services/drift";
 import { shortAge } from "@/services/format";
 import { type Controls, controlsOf } from "@/services/lifecycle";
 import { pilotLock } from "@/services/pilot";
@@ -241,7 +246,10 @@ function seeOperation(tracked: TrackedOperation) {
   openDetail(tracked.operation.key);
   // Un arrêt ou un redémarrage de serveur de jeu : « Voir » rouvre la séquence, avec son étape et son décompte.
   const service = listServices.value.find((item) => item.key === tracked.operation.key);
-  if (service) void lifecycle.resumeSequence(service, tracked.operation);
+  if (!service) return;
+  // Une recréation lancée d'ici : « Voir » rouvre sa progression.
+  if (recreation.resume(service, tracked.operation)) return;
+  void lifecycle.resumeSequence(service, tracked.operation);
 }
 /**
  * La fenêtre de décision, ouverte sur l'opération qui attend. On retient son identifiant et on relit le magasin :
@@ -319,6 +327,53 @@ const removal = useServiceDelete(
   () => server.value?.id ?? "",
   () => listServices.value,
 );
+/**
+ * « Recréer le service » (HRT-308, BR-EDIT-040) : la page tient le dialogue puis le suivi ; il se demande depuis le
+ * bandeau de la fiche, le menu de la ligne et le message de refus des réglages.
+ */
+const recreation = useServiceRecreate(
+  () => server.value?.id ?? "",
+  () => listServices.value,
+);
+function recreateFor(service: ServiceInfo): RecreateAvailability | null {
+  if (!server.value) return null;
+  const running = operations.forService(server.value.id, service.key) !== undefined;
+  return recreateOf({
+    service,
+    gate: rights.gate.value,
+    lock: pilotLock(service, running, server.value.username),
+    engineReady: engineReady.value,
+  });
+}
+/** Le dialogue ou le suivi se ferme : le focus revient au bouton d'origine, sinon au titre du détail. */
+/** Une sauvegarde peut être proposée depuis le dialogue : l'onglet « Sauvegardes » existe pour ce service (HRT-98). */
+const recreateBackupAvailable = computed(() => {
+  const service = recreation.current.value ?? recreation.target.value;
+  return (
+    service !== null &&
+    backupsDoor({ service, gone: false, supported: rights.serviceBackups.value }).kind === "shown"
+  );
+});
+
+/** « Faire une sauvegarde d'abord » : le dialogue se ferme sans rien changer, l'onglet « Sauvegardes » du service s'ouvre. */
+async function backupBeforeRecreate() {
+  const key = recreation.target.value?.key;
+  await closeRecreation(false);
+  if (!key) return;
+  openedByGesture.value = true;
+  const { onglet: _tab, ...rest } = route.query;
+  await router.push({ query: { ...rest, service: key, onglet: TAB_QUERY.backups } });
+}
+
+async function closeRecreation(progress: boolean) {
+  if (progress) recreation.closeProgress();
+  else recreation.closeConfirm();
+  await nextTick();
+  const active = document.activeElement;
+  if (active === null || active === document.body) {
+    document.querySelector<HTMLElement>("[data-detail-title], [data-services-work]")?.focus();
+  }
+}
 /** Une action tient le service visé par la fenêtre de suppression ouverte (BR-DEL-021, BR-LIFE-022). */
 const removalLocked = computed(() => {
   const current = removal.current.value;
@@ -367,6 +422,13 @@ function controlsFor(service: ServiceInfo): Controls | null {
     lock: pilotLock(service, running, server.value.username),
     engineReady: engineReady.value,
   });
+}
+/**
+ * Sans le droit de gérer les services la ligne n'a aucun geste de pilotage, mais le menu existe pour « Recréer le
+ * service » d'un service qui diffère : inactif, avec sa raison (BR-EDIT-045). Pas d'écart : pas de menu.
+ */
+function readOnlyControls(): Controls {
+  return { gestures: [], disabled: false, reason: null, note: null, by: null };
 }
 /** Une action tient le service visé par la fenêtre ouverte (BR-LIFE-013, 022). */
 const lifecycleLocked = computed(() => {
@@ -552,9 +614,11 @@ async function openDocs() {
                 ref="table"
                 :services="listServices"
                 :selected-key="selectedKey"
-                :controls-for="rights.canAct.value ? controlsFor : undefined"
+                :controls-for="rights.canAct.value ? controlsFor : readOnlyControls"
+                :recreate-for="recreateFor"
                 @open="openDetail"
                 @gesture="lifecycle.request"
+                @recreate="recreation.request"
               />
               <EmptyState
                 v-else
@@ -595,6 +659,7 @@ async function openDocs() {
                 @decide="decide"
                 @gesture="lifecycle.request"
                 @delete="removal.request"
+                @recreate="recreation.request"
                 @add-server="goCatalogue"
               />
             </div>
@@ -667,6 +732,32 @@ async function openDocs() {
       :ended="removal.ended.value"
       :perform-cancel="removal.performCancel"
       @close="closeRemovalProgress"
+    />
+
+    <RecreateServiceDialog
+      v-if="server && recreation.target.value"
+      :open="recreation.phase.value === 'confirm'"
+      :server-id="server.id"
+      :service="recreation.target.value"
+      :current="recreation.current.value"
+      :read="recreation.read.value"
+      :game="recreation.game.value"
+      :players="recreation.players.value"
+      :backup-available="recreateBackupAvailable"
+      :self="server.username ?? null"
+      :perform="recreation.perform"
+      @backup="backupBeforeRecreate"
+      @close="closeRecreation(false)"
+      @retry="recreation.load"
+    />
+
+    <RecreateProgress
+      v-if="server && recreation.launch.value"
+      :open="recreation.phase.value === 'progress'"
+      :launch="recreation.launch.value"
+      :operation="recreation.operation.value"
+      :ended="recreation.ended.value"
+      @close="closeRecreation(true)"
     />
 
     <OperationDecisionDialog

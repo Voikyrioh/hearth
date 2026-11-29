@@ -115,6 +115,8 @@
     "allow-save-game-settings",
     "allow-read-game-view",
     "allow-set-public-address",
+    "allow-service-drift-read",
+    "allow-service-recreate",
     "allow-reveal-game-password",
     "core:event:allow-listen",
     "core:event:allow-unlisten"

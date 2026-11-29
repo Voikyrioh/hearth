@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::deploy::{DeployMount, DeployPort, DeployResources, FicheAnswer};
-use super::service_spec::{DriftView, put};
+use super::service_spec::{DriftDetail, DriftView, put};
 use super::services::Concealed;
 
 /// Capacité annoncée par `GET /hello` quand l'agent sait modifier un service (`GET` et `PUT
@@ -102,6 +102,10 @@ pub struct ServiceSpecView {
     pub fiche: Option<SpecFicheView>,
     /// L'écart avec le moteur : « Modifié hors de Hearth », « Conteneur absent » (BR-EDIT-036).
     pub drift: DriftView,
+    /// Quels champs diffèrent, et les valeurs de mémoire et de processeur (HRT-304, BR-EDIT-039). Absent :
+    /// aucun écart, ou agent plus ancien.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drift_detail: Option<DriftDetail>,
 }
 
 /// Ce qu'on fait d'une variable : la poser (nouvelle valeur) ou la retirer. Une variable absente des lignes

@@ -414,6 +414,17 @@ export const commands = {
 	 */
 	setPublicAddress: (serverId: string, key: string, address: string, adminPassword: string | null) => typedError<PublicAddressOutcome, LinkFailure>(__TAURI_INVOKE("set_public_address", { serverId, key, address, adminPassword })),
 	/**
+	 *  L'écart frais d'un service (`GET /services/{key}/spec`, HRT-306) : sa révision, sa forme et ses champs, de quoi
+	 *  bâtir le dialogue « Recréer le service ». Une lecture : jamais une variable, une commande ni une réponse de fiche.
+	 */
+	serviceDriftRead: (serverId: string, key: string) => typedError<DriftReadOutcome, LinkFailure>(__TAURI_INVOKE("service_drift_read", { serverId, key })),
+	/**
+	 *  Recrée le service (`PUT /services/{key}/spec`, changement vide, HRT-306) d'après la révision et l'écart que le
+	 *  dialogue a montrés : un acte d'administration confirmé, JAMAIS couvert par l'élévation, jamais rejoué. Sans le droit
+	 *  « gérer les services » : `MissingServicesRight`.
+	 */
+	serviceRecreate: (serverId: string, key: string, baseRev: number, seenDrift: DriftKindDto, adminPassword: string | null) => typedError<RecreateOutcome, LinkFailure>(__TAURI_INVOKE("service_recreate", { serverId, key, baseRev, seenDrift, adminPassword })),
+	/**
 	 *  Le mot de passe du serveur de jeu (`GET /services/{key}/game-secret`, `BR-JEU-025`) : une lecture réservée au droit
 	 *  « gérer les services », consignée au journal sans la valeur. La valeur est rendue à l'appelant et à lui seul : la
 	 *  coquille ne la garde pas, ne la trace pas, ne la met pas dans un événement. Hors « Connecté » : `NotConnected`.
@@ -1450,6 +1461,13 @@ export type DriftChoiceDto = {
 	choice: DriftResolutionDto,
 };
 
+/**  Le détail d'un écart (`BR-EDIT-039`). */
+export type DriftDetailDto = {
+	fields: DriftFieldDto[],
+	memory: LimitPairDto | null,
+	cpu: LimitPairDto | null,
+};
+
 /**  Un réglage dont le fichier ne dit plus ce que Hearth veut. */
 export type DriftDto = {
 	id: string,
@@ -1457,6 +1475,17 @@ export type DriftDto = {
 	file: string | null,
 	fileValid: boolean,
 };
+
+/**  Un champ qui diffère, dans l'ordre de `BR-EDIT-039`. */
+export type DriftFieldDto = "memory" | "cpu" | "ports" | "image" | "mounts" | "restart" | "identity" | "unknown";
+
+/**  La forme de l'écart. */
+export type DriftKindDto = "none" | "modified_outside" | "container_missing" | "unknown";
+
+/**  Ce que la lecture de l'écart rend (`service_drift_read`) : la révision et l'écart frais, rien d'autre. */
+export type DriftReadOutcome = { kind: "read"; rev: number; drift: DriftKindDto; driftDetail: DriftDetailDto | null } | 
+/**  Le service est adopté ou n'existe plus. */
+{ kind: "gone" } | { kind: "engine_unavailable" };
 
 export type DriftResolutionDto = "keep_file" | "keep_mine";
 
@@ -2036,6 +2065,12 @@ export type LifecycleRefusal =
 /**  Tout autre refus. */
 { kind: "other" };
 
+/**  La valeur observée et la valeur enregistrée d'une limite (`None` : aucune limite de ce côté). */
+export type LimitPairDto = {
+	observed: number | null,
+	described: number | null,
+};
+
 /**  Échec d'une commande de liaison, sans texte : l'interface choisit le message d'après `kind`. */
 export type LinkFailure = 
 /**  Adresse injoignable ou délai dépassé. */
@@ -2602,6 +2637,26 @@ export type ReauthStateDto = {
 	trust: TrustLevelDto | null,
 };
 
+/**  Ce que l'envoi a donné. */
+export type RecreateOutcome = 
+/**  Acceptée : l'opération court, son suivi dit l'issue. */
+{ kind: "started"; opId: string } | 
+/**  L'écart a disparu entre-temps : rien n'est fait (`BR-EDIT-045`). */
+{ kind: "nothing_to_do" } | { kind: "refused"; refusal: RecreateRefusal } | 
+/**  Le lien est tombé avant la réponse : jamais rejoué, l'interface relit l'état. */
+{ kind: "unknown"; opId: string };
+
+/**  Pourquoi l'agent a refusé la recréation (rien n'a été modifié). Des CODES, jamais un texte. */
+export type RecreateRefusal = { kind: "wrong_password" } | { kind: "password_required" } | { kind: "too_many_attempts"; retry_after_s: number } | { kind: "busy" } | 
+/**  La description a changé depuis que le dialogue l'a lue : relire et réafficher. */
+{ kind: "conflict" } | 
+/**  L'écart n'est plus celui que le dialogue a montré : relire et réafficher. */
+{ kind: "drift_changed" } | 
+/**  Une autre action tient le service. */
+{ kind: "service_busy"; by: string | null } | { kind: "gone" } | { kind: "engine_unavailable" } | 
+/**  L'état du service ne permet pas la recréation maintenant. */
+{ kind: "not_updatable" } | { kind: "other" };
+
 /**  Les valeurs d'un refus de moteur ou de version. */
 export type RefusalValuesDto = {
 	loader: string | null,
@@ -2660,7 +2715,12 @@ export type SaveRefusal = { kind: "wrong_password" } |
 /**  Un réglage reçu par variable ou argument demande de recréer le service (pas encore livré). */
 { kind: "recreate_not_available"; ids: string[] } | 
 /**  Une action tient le service. */
-{ kind: "operation_in_progress" } | { kind: "service_not_found" } | { kind: "invalid" } | { kind: "other" };
+{ kind: "operation_in_progress" } | 
+/**
+ *  Le service diffère de sa description (ou son conteneur n'existe plus) : rien n'est enregistré, la saisie est
+ *  gardée par l'interface (HRT-309, `BR-EDIT-042`). L'écart et ses champs, jamais une valeur secrète.
+ */
+{ kind: "service_drift"; drift: DriftKindDto; driftDetail: DriftDetailDto | null } | { kind: "service_not_found" } | { kind: "invalid" } | { kind: "other" };
 
 /**  La demande d'enregistrement. Le texte collé et les valeurs peuvent porter un mot de passe : jamais dans un `Debug`. */
 export type SaveSettingsRequestDto = {
@@ -2771,6 +2831,12 @@ export type ServiceDto = {
 	detailsReserved: boolean,
 	/**  L'action qui tient le service (`BR-SVC-031`) ; absente si rien ne le tient ou si le compte ne lit pas ses opérations. */
 	busy: BusyDto | null,
+	/**
+	 *  L'écart avec la description (HRT-304, `BR-EDIT-038`) ; absent : aucun écart connu (service adopté, agent
+	 *  plus ancien). Une variante inconnue est ignorée, jamais lue comme un écart.
+	 */
+	drift: DriftKindDto | null,
+	driftDetail: DriftDetailDto | null,
 };
 
 export type ServiceLogBody = { kind: "status"; state: LogStateDto; container: string | null; mixed: boolean; exitCode: number | null; endedAt: number | null; notKept: boolean } | { kind: "lines"; seq: number; items: LogLineDto[] } | { kind: "gap"; count: number | null; reason: GapReasonDto } | { kind: "marker"; marker: MarkerKindDto; at: number | null } | 

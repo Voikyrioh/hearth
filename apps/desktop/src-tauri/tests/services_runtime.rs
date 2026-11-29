@@ -139,6 +139,8 @@ fn full_state() -> ServicesState {
                     at: "2026-10-13T08:00:00Z".into(),
                 }),
                 details_reserved: true,
+                drift: None,
+                drift_detail: None,
             },
             ServiceItem {
                 key: "c_77e1".into(),
@@ -173,6 +175,8 @@ fn full_state() -> ServicesState {
                 last_action: None,
                 adopted: None,
                 details_reserved: false,
+                drift: None,
+                drift_detail: None,
             },
         ]
         .into(),

@@ -406,6 +406,8 @@ pub struct RunningAgent {
     pub service_ops_sweep: BackgroundTask,
     /// Re-publie le service dont une opération se clôt, pour que `busy` retombe chez les abonnés (HRT-219).
     pub busy_projection: BackgroundTask,
+    /// Tient l'écart des services avec leur description à jour, et republie la ligne qui change (HRT-304).
+    pub drift_watcher: BackgroundTask,
     /// Dépôts de la zone d'attente sans activité depuis 24 heures : retirés, arrêtée avec l'agent (HRT-95).
     pub transfers_purge: BackgroundTask,
     /// La zone d'attente des transferts (HRT-95) : les tests y lisent l'état et la consomment comme le ferait le
@@ -433,6 +435,7 @@ impl RunningAgent {
             services_task: _services_task,
             service_ops_sweep: _service_ops_sweep,
             busy_projection: _busy_projection,
+            drift_watcher: _drift_watcher,
             transfers_purge: _transfers_purge,
             audit_recorder,
             security,
@@ -1269,6 +1272,17 @@ pub async fn start_engined(
     deployments.set_mod_origins(Arc::new(
         crate::infrastructure::sqlite::SqliteModOrigins::new(database.pool().clone()),
     ));
+    // L'écart de chaque service avec sa description, tenu pour la liste (HRT-304).
+    let drift_index = Arc::new(crate::application::service_drift::DriftIndex::new());
+    let drift_watcher =
+        tasks::spawn_drift_watcher(crate::application::service_drift::DriftWatcher::new(
+            registry.clone(),
+            foundations.specs.clone(),
+            service_repo.clone(),
+            foundations.ops.clone(),
+            drift_index.clone(),
+            services_root.clone(),
+        ));
     // Modifier un service par recréation (HRT-87) : l'ancien est mis de côté, le nouveau créé depuis la description,
     // l'ancien remis si le nouveau échoue.
     let service_updates = ServiceUpdates::new(
@@ -1318,6 +1332,7 @@ pub async fn start_engined(
     let deletion_for_shutdown = service_deletion.clone();
     let backups_for_shutdown = backups.clone();
     let router = http::router(AppState {
+        drift: drift_index,
         hello: Arc::new(hello),
         accounts: services.accounts,
         sessions: services.sessions,
@@ -1382,6 +1397,7 @@ pub async fn start_engined(
         foundations,
         service_ops_sweep,
         busy_projection,
+        drift_watcher,
         transfers_purge,
         transfers: transfers_for_state,
         sessions,

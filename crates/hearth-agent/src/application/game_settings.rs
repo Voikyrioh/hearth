@@ -65,6 +65,7 @@ use crate::domain::files::RelPath;
 use crate::domain::sealed::{AnswerId, SealContext, SealedBlob, SecretField};
 use crate::domain::secret::Secret;
 use crate::domain::services::deploy::{flatten_target, normalize_target};
+use crate::domain::services::drift::{Drift, DriftReport};
 use crate::domain::services::from_fiche::game_ports;
 use crate::domain::services::from_fiche::{
     generated_secret_id, produced_file_perms, state_of_answers,
@@ -117,6 +118,10 @@ pub enum SettingsError {
         /// Les réglages du fichier de la même demande sont enregistrés ; ceux passés au conteneur ne le sont pas.
         partial: bool,
     },
+    /// Le conteneur diffère de la description ou n'existe plus : un réglage qui recrée le service est refusé,
+    /// rien n'est écrit (HRT-305, BR-EDIT-042).
+    #[error("le service diffère de sa description")]
+    ServiceDrift(DriftReport),
     /// L'effet annoncé (et signé) par le client n'est pas celui que l'agent déduit.
     #[error("l'effet annoncé n'est pas celui des changements")]
     EffectMismatch,
@@ -374,7 +379,7 @@ fn reason_of(error: &UpdateError) -> crate::domain::audit::Reason {
     use crate::domain::audit::Reason;
     match error {
         UpdateError::Busy { .. } => Reason::Busy,
-        UpdateError::Conflict { .. } => Reason::Conflict,
+        UpdateError::Conflict { .. } | UpdateError::Drift(_) => Reason::Conflict,
         _ => Reason::Internal,
     }
 }
@@ -1481,7 +1486,9 @@ impl GameSettings {
     fn recreate_error(failed: UpdateFailed, ids: Vec<String>, partial: bool) -> SettingsError {
         match failed.error {
             // Un refus tardif d'une demande mixte dit toujours « le fichier est enregistré, le conteneur non ».
-            UpdateError::Busy { .. } | UpdateError::Conflict { .. } if partial => {
+            UpdateError::Busy { .. } | UpdateError::Conflict { .. } | UpdateError::Drift(_)
+                if partial =>
+            {
                 SettingsError::RecreateNotAvailable { ids, partial }
             }
             UpdateError::Busy { .. } => SettingsError::Busy,
@@ -1493,6 +1500,19 @@ impl GameSettings {
                     reason,
                     character: None,
                 }
+            }
+            // FIX:01M8EXWMF4M2PVBT4FDC3Y2GM2 Un écart avec la description est dit comme tel, jamais « les réglages ont changé » ;
+            // dans une demande mixte (fichier déjà écrit) c'est « fichier enregistré, conteneur non ».
+            UpdateError::Drift(report) => SettingsError::ServiceDrift(report),
+            // Défensif, inatteignable depuis `update_wanted` : un réglage de jeu (`Wanted::Game`) voit tout écart refusé
+            // plus tôt sous `UpdateError::Drift`; `Conflict { outside: true }` ne naît que d'une modification de
+            // description (`Wanted::Spec`). Gardé pour qu'un futur chemin ne dise jamais « les réglages ont changé ».
+            UpdateError::Conflict { outside: true, .. } => {
+                SettingsError::ServiceDrift(DriftReport {
+                    drift: Drift::ModifiedOutside(Vec::new()),
+                    memory: None,
+                    cpu: None,
+                })
             }
             UpdateError::Conflict { .. } => SettingsError::Conflict { by: None, at: None },
             // Le moteur, l'état du service ou un port : impossible de recréer maintenant.
@@ -1968,5 +1988,57 @@ mod refusal_tests {
             Reason::Conflict
         );
         assert_eq!(reason_of(&UpdateError::NotFound), Reason::Internal);
+        let drift = UpdateError::Drift(DriftReport {
+            drift: Drift::ContainerMissing,
+            memory: None,
+            cpu: None,
+        });
+        assert_eq!(reason_of(&drift), Reason::Conflict);
+    }
+
+    // FIX:01M8EXWMF4M2PVBT4FDC3Y2GM2
+    fn failed(error: UpdateError) -> UpdateFailed {
+        UpdateFailed { error, name: None }
+    }
+
+    #[test]
+    fn a_drift_is_told_as_a_drift_and_a_real_stale_revision_stays_a_conflict() {
+        let report = DriftReport {
+            drift: Drift::ModifiedOutside(vec![crate::domain::services::drift::DriftField::Memory]),
+            memory: None,
+            cpu: None,
+        };
+        assert!(matches!(
+            GameSettings::recreate_error(failed(UpdateError::Drift(report.clone())), vec![], false),
+            SettingsError::ServiceDrift(_)
+        ));
+        // Une demande mixte dont le fichier est déjà écrit : « fichier enregistré, conteneur non ».
+        assert!(matches!(
+            GameSettings::recreate_error(failed(UpdateError::Drift(report)), vec![], true),
+            SettingsError::RecreateNotAvailable { partial: true, .. }
+        ));
+        assert!(matches!(
+            GameSettings::recreate_error(
+                failed(UpdateError::Conflict {
+                    current_rev: 2,
+                    outside: false
+                }),
+                vec![],
+                false
+            ),
+            SettingsError::Conflict { .. }
+        ));
+        // Défensif : un `outside` n'est jamais dit « les réglages ont changé ».
+        assert!(matches!(
+            GameSettings::recreate_error(
+                failed(UpdateError::Conflict {
+                    current_rev: 2,
+                    outside: true
+                }),
+                vec![],
+                false
+            ),
+            SettingsError::ServiceDrift(_)
+        ));
     }
 }

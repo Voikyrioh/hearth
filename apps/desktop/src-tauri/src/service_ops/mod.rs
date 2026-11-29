@@ -32,6 +32,8 @@ pub mod mods_dto;
 pub mod pack;
 pub mod pack_dto;
 pub mod public_address;
+pub mod recreate;
+pub mod recreate_dto;
 pub mod service;
 pub mod worlds;
 pub mod worlds_dto;

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import HButton from "@/components/atoms/HButton.vue";
 import HCheckbox from "@/components/atoms/HCheckbox.vue";
+import HIcon from "@/components/atoms/HIcon.vue";
 import HSkeleton from "@/components/atoms/HSkeleton.vue";
 import Callout from "@/components/molecules/Callout.vue";
 import ConsoleWaitSection from "@/components/molecules/ConsoleWaitSection.vue";
@@ -43,7 +44,12 @@ const props = defineProps<{
   consoleServed?: boolean;
 }>();
 
-const emit = defineEmits<{ restart: [service: ServiceInfo]; openConsole: [] }>();
+const emit = defineEmits<{
+  restart: [service: ServiceInfo];
+  openConsole: [];
+  /** « Recréer le service » depuis le message de refus (HRT-309, BR-EDIT-044). */
+  recreate: [];
+}>();
 
 const state = useGameSettings(
   () => props.serverId,
@@ -84,12 +90,39 @@ watch(saveOpen, (open) => {
   if (open) restartNow.value = false;
 });
 
+/**
+ * Le refus « le service diffère de sa description » est montré là où la personne a cliqué : la page défile jusqu'au
+ * message et le focus y va (il est tout en haut de l'onglet, parfois loin de « Enregistrer »).
+ */
+const driftBox = ref<HTMLElement | null>(null);
+async function revealDrift() {
+  await nextTick();
+  // La fenêtre qui se ferme rend le focus à son bouton : le message le reprend après elle.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const box = driftBox.value;
+  if (!box) return;
+  box.scrollIntoView?.({ block: "center" });
+  box.focus({ preventScroll: true });
+}
+
 function openSave() {
+  // L'écart est déjà connu : le refus est dit tout de suite, la confirmation ne s'ouvre pas (BR-EDIT-042).
+  if (state.refuseKnownDrift()) {
+    void revealDrift();
+    return;
+  }
   saveOpen.value = true;
 }
 
 async function performSave(adminPassword: string | null): Promise<ActReport> {
   const report = await state.save(adminPassword);
+  // Refusé pour un écart avec la description : la fenêtre se ferme (fermeture explicite, ce n'est pas un résultat
+  // inconnu), le message est montré dans la page avec son bouton, la saisie est gardée (BR-EDIT-042).
+  if (report.kind === "refused" && report.refusal?.kind === "service_drift") {
+    saveOpen.value = false;
+    void revealDrift();
+    return report;
+  }
   if (report.kind === "done" && restartNow.value && canRestart.value) {
     emit("restart", props.service);
   }
@@ -183,6 +216,27 @@ function openToken(id: string) {
     </Callout>
 
     <template v-else-if="state.phase.value === 'ready' && state.view.value">
+      <!-- Enregistrement refusé à cause de l'écart avec la description (HRT-309) : la saisie est gardée -->
+      <div v-if="state.driftMessage.value" ref="driftBox" class="tab__drift" tabindex="-1" data-settings-drift-box>
+        <Callout tone="error" role="alert" data-settings-drift>
+          <h3 class="tab__drift-title">{{ t("drift.settings.title") }}</h3>
+          <p class="tab__drift-text">{{ state.driftMessage.value }}</p>
+          <template #actions>
+            <HButton
+              variant="primary"
+              size="sm"
+              needs-link
+              :disabled="!connected || !engineReady"
+              data-settings-recreate
+              @click="emit('recreate')"
+            >
+              <HIcon name="refresh" size="sm" />
+              {{ t("drift.recreate") }}
+            </HButton>
+          </template>
+        </Callout>
+      </div>
+
       <!-- Un seul bandeau à la fois, par priorité (design 16.2) -->
       <ImposedBrokenBanner
         v-if="state.banner.value === 'imposed'"
@@ -387,6 +441,26 @@ function openToken(id: string) {
   gap: var(--space-4);
   min-width: 0;
   width: 100%;
+}
+
+.tab__drift {
+  scroll-margin-top: var(--space-4);
+}
+
+.tab__drift:focus-visible {
+  outline: var(--focus-ring) solid var(--tx);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--radius-control);
+}
+
+.tab__drift-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+}
+
+.tab__drift-text {
+  margin: 0;
 }
 
 .tab__loading {

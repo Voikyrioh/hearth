@@ -6,6 +6,7 @@ import type {
   ServiceRightsDto,
   ServiceStateDto,
 } from "@/bindings";
+import { type DriftDetail, type DriftKind, toDriftDetail, toDriftKind } from "./serviceRecreate";
 
 /**
  * Le moteur de conteneurs et les services d'un serveur (HRT-62, ADR-0038) : types de l'interface et
@@ -129,6 +130,13 @@ export interface ServiceInfo {
    * (ms). `null` : rien ne tient le service, ou ce compte ne peut pas lire ses opérations (jamais deviné).
    */
   busy: { kind: string; by: string; since: number | null } | null;
+  /**
+   * L'écart avec la description (HRT-304, `BR-EDIT-038`) : `none` quand il n'y en a pas, quand le service est adopté
+   * ou quand l'agent est plus ancien (jamais un écart inventé).
+   */
+  drift: DriftKind;
+  /** Quels champs diffèrent et les valeurs de mémoire et de processeur (`BR-EDIT-039`) ; `null` : pas de détail. */
+  driftDetail: DriftDetail | null;
 }
 
 /** Une variable révélée par un compte qui a le droit (BR-SVC-009). Gardée en mémoire le temps de l'affichage, jamais écrite. */
@@ -217,6 +225,8 @@ export function toService(dto: ServiceDto, detailsKnown: boolean): ServiceInfo {
     busy: dto.busy
       ? { kind: dto.busy.kind, by: dto.busy.by, since: parseDate(dto.busy.since) }
       : null,
+    drift: toDriftKind(dto.drift),
+    driftDetail: toDriftDetail(dto.driftDetail),
   };
 }
 
